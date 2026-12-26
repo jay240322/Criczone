@@ -15,7 +15,7 @@ export default function SportScoreAttribution({ className = '' }) {
             Live scores &amp; fixtures{' '}
             <a
                 href="https://sportscore.com/"
-                rel="dofollow"
+                rel="noopener noreferrer"
                 target="_blank"
                 title="Sports data by SportScore"
                 style={{ color: 'inherit', fontWeight: 600, textDecoration: 'underline' }}
