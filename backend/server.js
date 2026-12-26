@@ -31,6 +31,7 @@ async function connectDB() {
     if (!cached.promise) {
         cached.promise = mongoose
             .connect(process.env.MONGO_URI, {
+                dbName: process.env.MONGO_DB_NAME || "criczone",
                 serverSelectionTimeoutMS: 8000,
             })
             .then((m) => {
