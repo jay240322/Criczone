@@ -9,6 +9,7 @@ export default function Navbar() {
   const [isMoreOpen, setIsMoreOpen] = useState(false);
   const [isTeamsOpen, setIsTeamsOpen] = useState(false);
   const [isScrolled, setIsScrolled] = useState(false);
+  const [currentUser, setCurrentUser] = useState(null);
   const [photoURL, setPhotoURL] = useState('');
   const location = useLocation();
   const navigate = useNavigate();
@@ -35,13 +36,13 @@ export default function Navbar() {
 
   useEffect(() => {
     const unsubscribe = onAuthStateChanged(auth, async (user) => {
+      setCurrentUser(user || null);
       if (user) {
+        setPhotoURL(user.photoURL || '');
         try {
           const dbUser = await getUserById(user.uid);
           if (dbUser && dbUser.photoURL) {
             setPhotoURL(dbUser.photoURL);
-          } else if (user.photoURL) {
-            setPhotoURL(user.photoURL);
           }
         } catch (err) {
           console.error("Failed to fetch user photo for navbar", err);
@@ -92,26 +93,32 @@ export default function Navbar() {
             <li><Link to="/videos" className={location.pathname === '/videos' ? 'is-active' : ''}>Videos</Link></li>
             <li><Link to="/rankings" className={location.pathname === '/rankings' ? 'is-active' : ''}>Rankings</Link></li>
           </ul>
-          <button
-            type="button"
-            className="profile-icon"
-            onClick={() => navigate('/dashboard')}
-            aria-label="Open user dashboard"
-          >
-            {photoURL ? (
-              <img src={photoURL} alt="Profile" width="40" height="40" className="profile-avatar-img" />
-            ) : (
-              <svg
-                xmlns="http://www.w3.org/2000/svg"
-                viewBox="0 0 24 24"
-                fill="currentColor"
-                className="icon"
-                aria-hidden="true"
-              >
-                <path fillRule="evenodd" d="M7.5 6a4.5 4.5 0 119 0 4.5 4.5 0 01-9 0zM3.751 20.105a8.25 8.25 0 0116.498 0 .75.75 0 01-.437.695A18.683 18.683 0 0112 22.5c-2.786 0-5.433-.608-7.812-1.7a.75.75 0 01-.437-.695z" clipRule="evenodd" />
-              </svg>
-            )}
-          </button>
+          {currentUser ? (
+            <button
+              type="button"
+              className="profile-icon"
+              onClick={() => navigate('/dashboard')}
+              aria-label="Open user dashboard"
+            >
+              {photoURL ? (
+                <img src={photoURL} alt="Profile" width="40" height="40" className="profile-avatar-img" />
+              ) : (
+                <svg
+                  xmlns="http://www.w3.org/2000/svg"
+                  viewBox="0 0 24 24"
+                  fill="currentColor"
+                  className="icon"
+                  aria-hidden="true"
+                >
+                  <path fillRule="evenodd" d="M7.5 6a4.5 4.5 0 119 0 4.5 4.5 0 01-9 0zM3.751 20.105a8.25 8.25 0 0116.498 0 .75.75 0 01-.437.695A18.683 18.683 0 0112 22.5c-2.786 0-5.433-.608-7.812-1.7a.75.75 0 01-.437-.695z" clipRule="evenodd" />
+                </svg>
+              )}
+            </button>
+          ) : (
+            <Link to="/login" className="navbar-signin-link">
+              Sign in
+            </Link>
+          )}
         </div>
       </nav>
 
@@ -159,6 +166,15 @@ export default function Navbar() {
           <Link to="/teams?gender=female" className="more-dropdown-item" role="menuitem" onClick={closeMore}>Teams (Female)</Link>
           <Link to="/rankings" className="more-dropdown-item" role="menuitem" onClick={closeMore}>Rankings</Link>
           <Link to="/schedule" className="more-dropdown-item" role="menuitem" onClick={closeMore}>Schedule</Link>
+          {currentUser ? (
+            <Link to="/dashboard" className="more-dropdown-item" role="menuitem" onClick={closeMore}>Dashboard</Link>
+          ) : (
+            <>
+              <Link to="/login" className="more-dropdown-item" role="menuitem" onClick={closeMore}>Sign in</Link>
+              <Link to="/signup" className="more-dropdown-item" role="menuitem" onClick={closeMore}>Create account</Link>
+              <Link to="/dashboard" className="more-dropdown-item" role="menuitem" onClick={closeMore}>Settings</Link>
+            </>
+          )}
         </div>
       )}
     </>

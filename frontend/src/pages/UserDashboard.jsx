@@ -1,40 +1,47 @@
 import React, { useState, useEffect } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
 import BackButton from '../components/BackButton';
 import { auth } from '../firebase';
-import { signOut } from 'firebase/auth';
+import { onAuthStateChanged, signOut } from 'firebase/auth';
 import { getFavorites, getImageUrl, getUserById, updateUser } from '../api/cricapi';
 import './Css/UserDashboard.css';
 
 export default function UserDashboard() {
-    const [userName, setUserName] = useState('Cricket Fan');
+    const [currentUser, setCurrentUser] = useState(null);
+    const [authLoading, setAuthLoading] = useState(true);
+    const [userName, setUserName] = useState('');
     const [photoURL, setPhotoURL] = useState('');
     const [isEditing, setIsEditing] = useState(false);
     const [editName, setEditName] = useState('');
+    const [saveMessage, setSaveMessage] = useState('');
     const [isDarkMode, setIsDarkMode] = useState(false);
     const [favorites, setFavorites] = useState({ players: [], videos: [], scorecards: [] });
     const [activeTab, setActiveTab] = useState('players');
     const navigate = useNavigate();
 
     useEffect(() => {
-        // Default to localStorage first for instant render
-        const storedName = localStorage.getItem('criczone_username');
-        if (storedName) {
-            setUserName(storedName);
-        }
-
         const storedTheme = localStorage.getItem('criczone_theme');
         if (storedTheme === 'dark') {
             setIsDarkMode(true);
             document.body.classList.add('dark-theme');
         }
 
-        const fetchUserData = async () => {
-            const currentUser = auth.currentUser;
-            if (currentUser) {
+        const unsubscribe = onAuthStateChanged(auth, async (user) => {
+            setCurrentUser(user || null);
+            if (user) {
+                const fallbackName =
+                    user.displayName ||
+                    localStorage.getItem('criczone_username') ||
+                    user.email?.split('@')[0] ||
+                    'Cricket Fan';
+                setUserName(fallbackName);
+                setPhotoURL(user.photoURL || '');
+
                 try {
-                    // Fetch real-time profile from MongoDB
-                    const dbUser = await getUserById(currentUser.uid);
+                    const [dbUser, favs] = await Promise.all([
+                        getUserById(user.uid),
+                        getFavorites(user.uid)
+                    ]);
                     if (dbUser) {
                         if (dbUser.displayName) {
                             setUserName(dbUser.displayName);
@@ -44,30 +51,38 @@ export default function UserDashboard() {
                             setPhotoURL(dbUser.photoURL);
                         }
                     }
-
-                    // Fetch favorites
-                    const favs = await getFavorites(currentUser.uid);
-                    setFavorites(favs);
+                    setFavorites(favs || { players: [], videos: [], scorecards: [] });
                 } catch (err) {
                     console.error("Failed to load user data", err);
                 }
+            } else {
+                setUserName('');
+                setPhotoURL('');
+                setFavorites({ players: [], videos: [], scorecards: [] });
             }
-        };
+            setAuthLoading(false);
+        });
 
-        // Delay slighty to wait for firebase to initialize user if arriving directly
-        setTimeout(() => fetchUserData(), 1000);
+        return () => unsubscribe();
     }, []);
 
     const handleNameSave = async () => {
-        if (editName.trim()) {
-            const newName = editName.trim();
-            setUserName(newName);
-            localStorage.setItem('criczone_username', newName);
+        const newName = editName.trim();
+        if (!newName) {
+            setIsEditing(false);
+            return;
+        }
+        setUserName(newName);
+        localStorage.setItem('criczone_username', newName);
+        setSaveMessage('');
 
-            // Sync new name to backend so admin sees it too
-            const currentUser = auth.currentUser;
-            if (currentUser) {
+        if (currentUser) {
+            try {
                 await updateUser(currentUser.uid, { displayName: newName });
+                setSaveMessage('Display name updated.');
+            } catch (err) {
+                console.error("Failed to sync updated name", err);
+                setSaveMessage('Updated locally. Server sync is currently unavailable.');
             }
         }
         setIsEditing(false);
@@ -89,8 +104,6 @@ export default function UserDashboard() {
         try {
             await signOut(auth);
             localStorage.removeItem('criczone_username');
-            // Theme can be kept, but user specific things removed
-            console.log("Logged out successfully");
             navigate('/');
         } catch (error) {
             console.error("Error logging out:", error);
@@ -101,103 +114,156 @@ export default function UserDashboard() {
         <div className="dashboard-container">
             <BackButton />
             <div className="dashboard-content">
-                <div className="dashboard-header">
-                    <div className="profile-avatar">
-                        {photoURL ? (
-                            <img src={photoURL} alt={userName} style={{ width: '100%', height: '100%', borderRadius: '50%', objectFit: 'cover' }} />
-                        ) : (
-                            userName.charAt(0).toUpperCase()
-                        )}
+                {authLoading ? (
+                    <div className="dashboard-signed-out">
+                        <h1>Loading account...</h1>
+                        <p>Checking your sign-in status.</p>
                     </div>
-                    <div className="profile-info">
-                        {isEditing ? (
-                            <div className="name-edit-container">
-                                <input
-                                    type="text"
-                                    value={editName}
-                                    onChange={(e) => setEditName(e.target.value)}
-                                    className="name-edit-input"
-                                    autoFocus
-                                />
-                                <button className="btn-save" onClick={handleNameSave}>Save</button>
-                                <button className="btn-cancel" onClick={() => setIsEditing(false)}>Cancel</button>
-                            </div>
-                        ) : (
-                            <div className="name-display-container">
-                                <h1>{userName}</h1>
-                                <button className="btn-edit" onClick={() => { setEditName(userName); setIsEditing(true); }}>
-                                    ✏️ Edit
-                                </button>
-                            </div>
-                        )}
-                        <p className="member-since">Member since {new Date().getFullYear()}</p>
+                ) : !currentUser ? (
+                    <div className="dashboard-signed-out">
+                        <h1>Account</h1>
+                        <p>Sign in to sync your profile and save favorite players, videos, and matches.</p>
+                        <div className="signed-out-actions">
+                            <Link to="/login" className="btn-auth-primary">Sign in</Link>
+                            <Link to="/signup" className="btn-auth-secondary">Create account</Link>
+                        </div>
                     </div>
-                </div>
-
-                <div className="favorites-section">
-                    <h2>My Favorites</h2>
-                    <div className="favorites-tabs">
-                        <button className={`fav-tab ${activeTab === 'players' ? 'active' : ''}`} onClick={() => setActiveTab('players')}>Players</button>
-                        <button className={`fav-tab ${activeTab === 'videos' ? 'active' : ''}`} onClick={() => setActiveTab('videos')}>Videos</button>
-                        <button className={`fav-tab ${activeTab === 'scorecards' ? 'active' : ''}`} onClick={() => setActiveTab('scorecards')}>Matches</button>
-                    </div>
-
-                    <div className="favorites-grid">
-                        {activeTab === 'players' && favorites.players.length === 0 && <p className="no-favs">No favorite players yet.</p>}
-                        {activeTab === 'players' && favorites.players.map(fav => (
-                            <div key={fav._id} className="fav-card" onClick={() => navigate(`/players/${fav.itemId}?name=${encodeURIComponent(fav.title)}`)}>
-                                <img src={fav.imageUrl ? getImageUrl(fav.imageUrl) : 'https://via.placeholder.com/80'} alt={fav.title} />
-                                <div>
-                                    <h4>{fav.title || 'Player'}</h4>
-                                </div>
+                ) : (
+                    <>
+                        <div className="dashboard-header">
+                            <div className="profile-avatar">
+                                {photoURL ? (
+                                    <img src={photoURL} alt={userName} width="100" height="100" className="dashboard-avatar-img" />
+                                ) : (
+                                    (userName || 'C').charAt(0).toUpperCase()
+                                )}
                             </div>
-                        ))}
-
-                        {activeTab === 'videos' && favorites.videos.length === 0 && <p className="no-favs">No favorite videos yet.</p>}
-                        {activeTab === 'videos' && favorites.videos.map(fav => (
-                            <div key={fav._id} className="fav-card video" onClick={() => navigate('/videos', { state: { video: { id: fav.itemId, title: fav.title, thumbnail: fav.imageUrl } } })}>
-                                <img src={fav.imageUrl || 'https://via.placeholder.com/150'} alt={fav.title} />
-                                <div>
-                                    <h4>{fav.title || 'Video'}</h4>
-                                </div>
+                            <div className="profile-info">
+                                {isEditing ? (
+                                    <div className="name-edit-container">
+                                        <input
+                                            type="text"
+                                            value={editName}
+                                            onChange={(e) => setEditName(e.target.value)}
+                                            aria-label="Display name"
+                                            className="name-edit-input"
+                                            autoFocus
+                                        />
+                                        <button type="button" className="btn-save" onClick={handleNameSave}>Save</button>
+                                        <button type="button" className="btn-cancel" onClick={() => setIsEditing(false)}>Cancel</button>
+                                    </div>
+                                ) : (
+                                    <div className="name-display-container">
+                                        <h1>{userName}</h1>
+                                        <button
+                                            type="button"
+                                            className="btn-edit"
+                                            onClick={() => { setEditName(userName); setIsEditing(true); setSaveMessage(''); }}
+                                        >
+                                            Edit
+                                        </button>
+                                    </div>
+                                )}
+                                <p className="member-since">{currentUser.email || `Member since ${new Date().getFullYear()}`}</p>
+                                {saveMessage && <p className="save-status-msg" role="status">{saveMessage}</p>}
                             </div>
-                        ))}
+                        </div>
 
-                        {activeTab === 'scorecards' && favorites.scorecards.length === 0 && <p className="no-favs">No favorite matches yet.</p>}
-                        {activeTab === 'scorecards' && favorites.scorecards.map(fav => (
-                            <div key={fav._id} className="fav-card" onClick={() => navigate(`/scorecard/${fav.itemId}`)}>
-                                <div className="fav-match-icon">🏏</div>
-                                <div>
-                                    <h4>{fav.title || 'Match Details'}</h4>
-                                </div>
+                        <div className="favorites-section">
+                            <h2>My Favorites</h2>
+                            <div className="favorites-tabs">
+                                <button type="button" className={`fav-tab ${activeTab === 'players' ? 'active' : ''}`} onClick={() => setActiveTab('players')}>Players</button>
+                                <button type="button" className={`fav-tab ${activeTab === 'videos' ? 'active' : ''}`} onClick={() => setActiveTab('videos')}>Videos</button>
+                                <button type="button" className={`fav-tab ${activeTab === 'scorecards' ? 'active' : ''}`} onClick={() => setActiveTab('scorecards')}>Matches</button>
                             </div>
-                        ))}
-                    </div>
-                </div>
+
+                            <div className="favorites-grid">
+                                {activeTab === 'players' && favorites.players.length === 0 && (
+                                    <p className="no-favs">No favorite players saved yet.</p>
+                                )}
+                                {activeTab === 'players' && favorites.players.map(fav => (
+                                    <button
+                                        type="button"
+                                        key={fav._id}
+                                        className="fav-card"
+                                        onClick={() => navigate(`/players/${fav.itemId}?name=${encodeURIComponent(fav.title)}`)}
+                                    >
+                                        <img src={fav.imageUrl ? getImageUrl(fav.imageUrl) : 'https://via.placeholder.com/80'} alt={fav.title} width="80" height="80" />
+                                        <div>
+                                            <h4>{fav.title || 'Player'}</h4>
+                                        </div>
+                                    </button>
+                                ))}
+
+                                {activeTab === 'videos' && favorites.videos.length === 0 && (
+                                    <p className="no-favs">No favorite videos saved yet.</p>
+                                )}
+                                {activeTab === 'videos' && favorites.videos.map(fav => (
+                                    <button
+                                        type="button"
+                                        key={fav._id}
+                                        className="fav-card video"
+                                        onClick={() => navigate('/videos', { state: { video: { id: fav.itemId, title: fav.title, thumbnail: fav.imageUrl } } })}
+                                    >
+                                        <img src={fav.imageUrl || 'https://via.placeholder.com/150'} alt={fav.title} width="240" height="135" />
+                                        <div>
+                                            <h4>{fav.title || 'Video'}</h4>
+                                        </div>
+                                    </button>
+                                ))}
+
+                                {activeTab === 'scorecards' && favorites.scorecards.length === 0 && (
+                                    <p className="no-favs">No favorite matches saved yet.</p>
+                                )}
+                                {activeTab === 'scorecards' && favorites.scorecards.map(fav => (
+                                    <button
+                                        type="button"
+                                        key={fav._id}
+                                        className="fav-card"
+                                        onClick={() => navigate(`/scorecard/${fav.itemId}`)}
+                                    >
+                                        <div>
+                                            <h4>{fav.title || 'Match Details'}</h4>
+                                        </div>
+                                    </button>
+                                ))}
+                            </div>
+                        </div>
+                    </>
+                )}
 
                 <div className="dashboard-settings">
                     <h2>Settings</h2>
                     <div className="setting-item">
                         <div className="setting-info">
                             <h3>Theme Appearance</h3>
-                            <p>Toggle between light and dark mode</p>
+                            <p>Switch between light and dark mode</p>
                         </div>
-                        <div className="theme-toggle" onClick={toggleTheme}>
-                            <div className={`toggle-track ${isDarkMode ? 'dark' : 'light'}`}>
-                                <div className="toggle-thumb">
-                                    {isDarkMode ? '🌙' : '☀️'}
-                                </div>
-                            </div>
-                        </div>
-                    </div>
-
-                    <div className="logout-section" style={{ marginTop: '2rem', display: 'flex', justifyContent: 'center' }}>
-                        <button className="btn-logout" onClick={handleLogout}>
-                            Log Out
+                        <button
+                            type="button"
+                            role="switch"
+                            aria-checked={isDarkMode}
+                            aria-label="Toggle dark mode"
+                            className="theme-toggle-btn"
+                            onClick={toggleTheme}
+                        >
+                            <span className={`toggle-track ${isDarkMode ? 'dark' : 'light'}`}>
+                                <span className="toggle-thumb">
+                                    {isDarkMode ? 'D' : 'L'}
+                                </span>
+                            </span>
                         </button>
                     </div>
+
+                    {currentUser && (
+                        <div className="logout-section">
+                            <button type="button" className="btn-logout" onClick={handleLogout}>
+                                Log Out
+                            </button>
+                        </div>
+                    )}
                 </div>
             </div>
         </div>
     );
-};
+}
