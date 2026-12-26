@@ -1,7 +1,14 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { useNavigate, Link } from 'react-router-dom';
 import { auth, googleProvider } from '../firebase';
-import { createUserWithEmailAndPassword, signInWithPopup, updateProfile } from 'firebase/auth';
+import {
+    createUserWithEmailAndPassword,
+    signInWithPopup,
+    signInWithRedirect,
+    getRedirectResult,
+    updateProfile,
+    onAuthStateChanged
+} from 'firebase/auth';
 import cricapi from '../api/cricapi';
 import './singup.css';
 
@@ -11,34 +18,52 @@ export default function Signup() {
     const [password, setPassword] = useState('');
     const [error, setError] = useState('');
     const [loading, setLoading] = useState(false);
+    const [googleLoading, setGoogleLoading] = useState(false);
     const navigate = useNavigate();
+
+    useEffect(() => {
+        let active = true;
+
+        getRedirectResult(auth)
+            .then(async (result) => {
+                if (result?.user && active) {
+                    const username = result.user.displayName || result.user.email?.split('@')[0] || 'User';
+                    localStorage.setItem('criczone_username', username);
+                    await cricapi.syncUserToDB(result.user);
+                    navigate('/home');
+                }
+            })
+            .catch((err) => {
+                if (active) setError(err.message);
+            });
+
+        const unsubscribe = onAuthStateChanged(auth, (user) => {
+            if (user && active) {
+                const username = user.displayName || user.email?.split('@')[0] || 'User';
+                localStorage.setItem('criczone_username', username);
+                navigate('/home');
+            }
+        });
+
+        return () => {
+            active = false;
+            unsubscribe();
+        };
+    }, [navigate]);
 
     const handleSignup = async (e) => {
         e.preventDefault();
         setError('');
         setLoading(true);
         try {
-            const userCredential = await createUserWithEmailAndPassword(auth, email, password);
-            // Optionally update the user's display name
-            await updateProfile(userCredential.user, { displayName: name });
-            localStorage.setItem('criczone_username', name); // Persist name
-
-            // Sync to MongoDB
-            await cricapi.syncUserToDB({ ...userCredential.user, displayName: name });
-
-            console.log("Signed up successfully.");
-
-            // Clear form
-            setName('');
-            setEmail('');
-            setPassword('');
-
-            // Navigate to home after successful signup
+            const userCredential = await createUserWithEmailAndPassword(auth, email.trim(), password);
+            await updateProfile(userCredential.user, { displayName: name.trim() });
+            localStorage.setItem('criczone_username', name.trim());
+            await cricapi.syncUserToDB({ ...userCredential.user, displayName: name.trim() });
             navigate('/home');
-
         } catch (err) {
             console.error("Signup Error:", err);
-            setError(err.message);
+            setError(err.message || 'Unable to create account.');
         } finally {
             setLoading(false);
         }
@@ -46,40 +71,73 @@ export default function Signup() {
 
     const handleGoogleSignup = async () => {
         setError('');
+        setGoogleLoading(true);
         try {
             const result = await signInWithPopup(auth, googleProvider);
             const user = result.user;
-
-            const username = user.displayName || user.email.split('@')[0];
+            const username = user.displayName || user.email?.split('@')[0] || 'User';
             localStorage.setItem('criczone_username', username);
-
-            // Sync to MongoDB
             await cricapi.syncUserToDB(user);
-
-            console.log("Google Signup Successful");
             navigate('/home');
         } catch (err) {
-            console.error("Google Signup Error:", err);
-            setError(err.message);
+            if (err.code === 'auth/popup-blocked' || err.code === 'auth/cancelled-popup-request') {
+                try {
+                    await signInWithRedirect(auth, googleProvider);
+                    return;
+                } catch (redirErr) {
+                    setError(redirErr.message);
+                }
+            } else {
+                console.error("Google Signup Error:", err);
+                setError(err.message || 'Google sign-up failed.');
+            }
+        } finally {
+            setGoogleLoading(false);
         }
     };
 
     return (
         <div className="auth-container">
             <div className="auth-card">
-                <div className="auth-header">
-                    <h2>Join CricZone</h2>
-                    <p>Create an account to track your favorite teams</p>
+                <div className="auth-top-link">
+                    <Link to="/home">Back to CricZone</Link>
                 </div>
 
-                {error && <div className="auth-error-message" style={{ color: 'red', marginBottom: '15px', textAlign: 'center', fontSize: '0.9rem' }}>{error}</div>}
+                <div className="auth-header">
+                    <h2>Create CricZone Account</h2>
+                    <p>Sign up with Google or email to track live matches and favorites</p>
+                </div>
+
+                {error && <div className="auth-error-message" role="alert">{error}</div>}
+
+                <button
+                    type="button"
+                    className="google-auth-btn"
+                    onClick={handleGoogleSignup}
+                    disabled={googleLoading || loading}
+                >
+                    <svg className="google-icon" viewBox="0 0 24 24" aria-hidden="true">
+                        <path fill="#4285F4" d="M23.745 12.27c0-.7-.06-1.4-.19-2.07H12v4.51h6.6c-.29 1.52-1.14 2.82-2.4 3.68v3.05h3.88c2.27-2.09 3.665-5.17 3.665-9.17z"/>
+                        <path fill="#34A853" d="M12 24c3.24 0 5.95-1.08 7.93-2.91l-3.88-3.05c-1.08.72-2.45 1.16-4.05 1.16-3.12 0-5.77-2.11-6.72-4.96H1.29v3.14C3.26 21.3 7.31 24 12 24z"/>
+                        <path fill="#FBBC05" d="M5.28 14.24c-.24-.72-.38-1.49-.38-2.24s.14-1.52.38-2.24V6.62H1.29C.47 8.24 0 10.06 0 12s.47 3.76 1.29 5.38l3.99-3.14z"/>
+                        <path fill="#EA4335" d="M12 4.75c1.77 0 3.35.61 4.6 1.8l3.42-3.42C17.95 1.19 15.24 0 12 0 7.31 0 3.26 2.7 1.29 6.62l3.99 3.14c.95-2.85 3.6-4.96 6.72-4.96z"/>
+                    </svg>
+                    {googleLoading ? 'Connecting to Google...' : 'Continue with Google'}
+                </button>
+
+                <div className="auth-divider">
+                    <span>OR</span>
+                </div>
 
                 <form className="auth-form" onSubmit={handleSignup}>
                     <div className="input-group">
-                        <label>Full Name</label>
+                        <label htmlFor="signup-name">Full Name</label>
                         <input
+                            id="signup-name"
+                            name="name"
                             type="text"
-                            placeholder="Enter your name"
+                            autoComplete="name"
+                            placeholder="Your Name"
                             value={name}
                             onChange={(e) => setName(e.target.value)}
                             required
@@ -87,10 +145,13 @@ export default function Signup() {
                     </div>
 
                     <div className="input-group">
-                        <label>Email Address</label>
+                        <label htmlFor="signup-email">Email Address</label>
                         <input
+                            id="signup-email"
+                            name="email"
                             type="email"
-                            placeholder="Enter your email"
+                            autoComplete="email"
+                            placeholder="email@example.com"
                             value={email}
                             onChange={(e) => setEmail(e.target.value)}
                             required
@@ -98,9 +159,12 @@ export default function Signup() {
                     </div>
 
                     <div className="input-group">
-                        <label>Password</label>
+                        <label htmlFor="signup-password">Password</label>
                         <input
+                            id="signup-password"
+                            name="password"
                             type="password"
+                            autoComplete="new-password"
                             placeholder="Create a password"
                             value={password}
                             onChange={(e) => setPassword(e.target.value)}
@@ -108,24 +172,15 @@ export default function Signup() {
                         />
                     </div>
 
-                    <button type="submit" className="auth-submit-btn" disabled={loading}>
-                        {loading ? 'Signing Up...' : 'Sign Up'}
-                    </button>
-
-                    <div className="auth-divider">
-                        <span>OR</span>
-                    </div>
-
-                    <button type="button" className="google-auth-btn" onClick={handleGoogleSignup}>
-                        <img src="https://upload.wikimedia.org/wikipedia/commons/c/c1/Google_%22G%22_logo.svg" alt="Google Logo" className="google-icon" />
-                        Continue with Google
+                    <button type="submit" className="auth-submit-btn" disabled={loading || googleLoading}>
+                        {loading ? 'Creating Account...' : 'Create Account'}
                     </button>
                 </form>
 
                 <div className="auth-footer">
-                    <p>Already have an account? <Link to="/login">Log In instead</Link></p>
+                    <p>Already have an account? <Link to="/login">Sign in</Link></p>
                 </div>
             </div>
         </div>
     );
-};
+}
