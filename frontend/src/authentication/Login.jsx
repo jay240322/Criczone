@@ -7,7 +7,8 @@ import {
     signInWithRedirect,
     getRedirectResult,
     sendPasswordResetEmail,
-    onAuthStateChanged
+    onAuthStateChanged,
+    signOut
 } from 'firebase/auth';
 import cricapi from '../api/cricapi';
 import './login.css';
@@ -19,6 +20,7 @@ export default function Login() {
     const [infoMsg, setInfoMsg] = useState('');
     const [loading, setLoading] = useState(false);
     const [googleLoading, setGoogleLoading] = useState(false);
+    const [currentUser, setCurrentUser] = useState(null);
     const navigate = useNavigate();
 
     useEffect(() => {
@@ -38,11 +40,7 @@ export default function Login() {
             });
 
         const unsubscribe = onAuthStateChanged(auth, (user) => {
-            if (user && active) {
-                const username = user.displayName || user.email?.split('@')[0] || 'User';
-                localStorage.setItem('criczone_username', username);
-                navigate('/home');
-            }
+            if (active) setCurrentUser(user || null);
         });
 
         return () => {
@@ -124,6 +122,25 @@ export default function Login() {
                     <h2>Sign in to CricZone</h2>
                     <p>Use your Google account or email to track live matches and favorites</p>
                 </div>
+
+                {currentUser && (
+                    <div className="auth-info-message" style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
+                        <span>Signed in as <strong>{currentUser.email || currentUser.displayName}</strong></span>
+                        <div style={{ display: 'flex', justifyContent: 'center', gap: '10px', flexWrap: 'wrap' }}>
+                            <button type="button" className="forgot-password-btn" onClick={() => navigate('/home')}>
+                                Continue to Live Scores
+                            </button>
+                            <button
+                                type="button"
+                                className="forgot-password-btn"
+                                style={{ color: '#b91c1c' }}
+                                onClick={() => signOut(auth)}
+                            >
+                                Sign out / Switch account
+                            </button>
+                        </div>
+                    </div>
+                )}
 
                 {error && <div className="auth-error-message" role="alert">{error}</div>}
                 {infoMsg && <div className="auth-info-message" role="status">{infoMsg}</div>}
