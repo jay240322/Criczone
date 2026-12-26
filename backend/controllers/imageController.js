@@ -1,18 +1,27 @@
 const fs = require('fs');
+const os = require('os');
 const path = require('path');
 // const fetch = (...args) => import('node-fetch').then(({ default: fetch }) => fetch(...args));
 const getApiKey = (req) => {
     return (req && req.headers && req.headers['x-rapidapi-key']) || process.env.RAPIDAPI_KEY;
 };
 
-const IMAGE_DIR = path.join(__dirname, '../uploads/images');
+const IMAGE_DIR = process.env.VERCEL
+    ? path.join(os.tmpdir(), 'criczone-images')
+    : path.join(__dirname, '../uploads/images');
 
-// Ensure directory exists
-if (!fs.existsSync(IMAGE_DIR)) {
-    fs.mkdirSync(IMAGE_DIR, { recursive: true });
+function ensureImageDir() {
+    try {
+        if (!fs.existsSync(IMAGE_DIR)) {
+            fs.mkdirSync(IMAGE_DIR, { recursive: true });
+        }
+    } catch (err) {
+        console.warn('[Image] Could not create image cache dir:', err.message);
+    }
 }
 
 async function downloadImage(id, req = null) {
+    ensureImageDir();
     const filePath = path.join(IMAGE_DIR, `${id}.jpg`);
 
     // Check if already exists
