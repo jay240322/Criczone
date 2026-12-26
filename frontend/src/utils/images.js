@@ -10,6 +10,9 @@ export const getNewsImage = (imageId, width, height) => {
     if (!imageId) return 'https://placehold.co/600x400?text=No+Image';
 
     const cleanId = String(imageId).trim();
+    if (cleanId.startsWith('http://') || cleanId.startsWith('https://')) {
+        return cleanId;
+    }
 
     // We found that 600x400 with 'o.jpg' (original/output) returns the highest quality image (~23KB).
     // The standard 'i.jpg' is often a thumbnail.

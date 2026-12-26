@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useSearchParams } from 'react-router-dom';
 import { getInternationalTeams, getImageUrl, searchPlayers } from '../api/cricapi';
+import { getTeamFlagUrl, getTeamInitials } from '../utils/teamFlags';
 import BackButton from '../components/BackButton';
 import Loader from '../components/Loader';
 import './Css/teams.css';
@@ -79,11 +80,21 @@ const getShortName = (teamName) => {
 };
 
 export default function Teams() {
+    const [searchParams, setSearchParams] = useSearchParams();
+    const genderParam = searchParams.get('gender');
     const [teams, setTeams] = useState([]);
     const [loading, setLoading] = useState(true);
     const [error, setError] = useState(null);
     const [searchTerm, setSearchTerm] = useState('');
     const [searchType, setSearchType] = useState('Teams'); // 'Teams' or 'Players'
+    const [genderFilter, setGenderFilter] = useState(genderParam === 'female' ? 'female' : 'male');
+
+    useEffect(() => {
+        if (genderParam === 'female' || genderParam === 'male') {
+            setGenderFilter(genderParam);
+            setSearchType('Teams');
+        }
+    }, [genderParam]);
 
     // Player search specific state
     const [players, setPlayers] = useState([]);
@@ -168,7 +179,7 @@ export default function Teams() {
         setPlayers([]);
 
         try {
-            const response = await searchPlayers(searchTerm);
+            const response = await searchPlayers(searchTerm, genderFilter);
             if (response.data && response.data.player) {
                 setPlayers(response.data.player);
             } else {
@@ -195,7 +206,8 @@ export default function Teams() {
         const knownWPLTeams = ["UP Warriorz", "Gujarat Giants", "Supernovas", "Velocity", "Trailblazers"].map(t => t.toLowerCase());
         const isWomenTeam = team.teamName.toLowerCase().includes('women') || knownWPLTeams.includes(team.teamName.toLowerCase());
 
-        return matchesSearch && !isWomenTeam;
+        const matchesGender = genderFilter === 'female' ? isWomenTeam : !isWomenTeam;
+        return matchesSearch && matchesGender;
     });
 
     if (loading) return <Loader message="Loading Teams..." />;
@@ -212,7 +224,7 @@ export default function Teams() {
                 <BackButton />
                 <header className="teams-header">
                     <h1>Cricket Teams</h1>
-                    <p>{searchType === 'Teams' ? 'Discover International Teams' : 'Search for Players Globally'}</p>
+                    <p>{searchType === 'Teams' ? (genderFilter === 'female' ? "Discover Women's International Teams" : "Discover Men's International Teams") : 'Search for Players Globally'}</p>
                     <div className="teams-filters" style={{ marginTop: '20px', maxWidth: '500px', marginInline: 'auto', display: 'flex', flexDirection: 'column', gap: '15px' }}>
 
                         <div className="gender-toggle" style={{ display: 'flex', justifyContent: 'center', gap: '10px', flexWrap: 'wrap' }}>
@@ -248,6 +260,37 @@ export default function Teams() {
                             >
                                 🔍 Find Player
                             </button>
+                        </div>
+
+                        <div style={{ display: 'flex', justifyContent: 'center', gap: '10px' }}>
+                            {[
+                                { key: 'male', label: 'Male' },
+                                { key: 'female', label: 'Female' }
+                            ].map(g => (
+                                <button
+                                    key={g.key}
+                                    type="button"
+                                    onClick={() => {
+                                        setGenderFilter(g.key);
+                                        setSearchParams({ gender: g.key });
+                                        if (searchType === 'Players' && searchTerm.trim()) {
+                                            setPlayers([]);
+                                        }
+                                    }}
+                                    style={{
+                                        padding: '6px 18px',
+                                        borderRadius: '20px',
+                                        border: '1px solid #cbd5e1',
+                                        background: genderFilter === g.key ? '#1d6e43' : '#ffffff',
+                                        color: genderFilter === g.key ? '#ffffff' : '#334155',
+                                        cursor: 'pointer',
+                                        fontWeight: '600',
+                                        fontSize: '0.88rem'
+                                    }}
+                                >
+                                    {g.label}
+                                </button>
+                            ))}
                         </div>
 
                         <div className="search-bar-container" style={{ display: 'flex', gap: '10px' }}>
@@ -303,11 +346,11 @@ export default function Teams() {
                             {players.length > 0 ? (
                                 players.map(p => (
                                     <Link to={`/players/${p.id}?name=${encodeURIComponent(p.name)}`} key={p.id} className="team-card player-card">
-                                        {p.imageId ? (
-                                            <img src={getImageUrl(p.imageId)} alt={p.name} className="team-flag" />
+                                        {(p.imageId || p.faceImageId) ? (
+                                            <img src={getImageUrl(p.imageId || p.faceImageId)} alt={p.name} className="team-flag" style={{ objectFit: 'cover', objectPosition: 'top' }} />
                                         ) : (
-                                            <div className="team-flag placeholder" style={{ background: '#eee', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-                                                N/A
+                                            <div className="team-flag placeholder" style={{ background: '#1e293b', color: '#fff', display: 'flex', alignItems: 'center', justifyContent: 'center', fontWeight: 700 }}>
+                                                {(p.name || 'PL').split(' ').map(w => w[0]).join('').slice(0, 2).toUpperCase()}
                                             </div>
                                         )}
                                         <h3>{p.name}</h3>
@@ -333,10 +376,10 @@ export default function Teams() {
                                 className="team-card"
                             >
                                 <img
-                                    src={getImageUrl(team.imageId)}
+                                    src={getTeamFlagUrl(team, team.teamName) || `https://placehold.co/80x54/1e293b/ffffff?text=${encodeURIComponent(getTeamInitials(team.teamName))}`}
                                     alt={team.teamName}
                                     className="team-flag"
-                                    onError={(e) => { e.target.src = 'https://via.placeholder.com/80?text=Flag'; }}
+                                    onError={(e) => { e.target.onerror = null; e.target.src = `https://placehold.co/80x54/1e293b/ffffff?text=${encodeURIComponent(getTeamInitials(team.teamName))}`; }}
                                 />
                                 <h3>{team.teamName}</h3>
                                 <div className="team-short-name">{team.teamSName}</div>

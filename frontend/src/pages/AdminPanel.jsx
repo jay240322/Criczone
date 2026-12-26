@@ -1,7 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import BackButton from '../components/BackButton';
-import { getAllUsers, updateUser, deleteUser, getFavorites, deleteFavoriteAdmin, getAllAdminMatches, addAdminMatch, updateAdminMatch, deleteAdminMatch, uploadAdminMatchJson, searchAdminMatches, getHybridMatches } from '../api/cricapi';
+import { getAllUsers, updateUser, deleteUser, getFavorites, deleteFavoriteAdmin, getAllAdminMatches, addAdminMatch, updateAdminMatch, deleteAdminMatch, uploadAdminMatchJson, searchAdminMatches, getHybridMatches, getAdminVideos, updateAdminVideo, syncAdminVideos } from '../api/cricapi';
 import './Css/AdminPanel.css';
 import './Css/LiveScore.css'; // Inheriting card styles
 
@@ -29,13 +29,75 @@ export default function AdminPanel() {
     const [jsonUploadOpen, setJsonUploadOpen] = useState(false);
     const [jsonUploadText, setJsonUploadText] = useState('');
 
+    // Admin Video Management State (CricZone Media)
+    const [adminVideos, setAdminVideos] = useState([]);
+    const [loadingVideos, setLoadingVideos] = useState(false);
+    const [videoCategoryFilter, setVideoCategoryFilter] = useState('all');
+    const [videoStatusFilter, setVideoStatusFilter] = useState('all');
+    const [videoSyncing, setVideoSyncing] = useState(false);
+    const [videoMsg, setVideoMsg] = useState('');
+
     useEffect(() => {
         if (isAuthenticated && activeTab === 'users') {
             fetchUsers();
         } else if (isAuthenticated && activeTab === 'matches') {
             fetchMatches();
+        } else if (isAuthenticated && activeTab === 'videos') {
+            fetchAdminVideos();
         }
-    }, [isAuthenticated, activeTab]);
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [isAuthenticated, activeTab, videoCategoryFilter, videoStatusFilter]);
+
+    const fetchAdminVideos = async () => {
+        setLoadingVideos(true);
+        setVideoMsg('');
+        try {
+            const resp = await getAdminVideos(
+                { category: videoCategoryFilter, status: videoStatusFilter, limit: 50 },
+                passwordInput
+            );
+            setAdminVideos(resp?.videos || []);
+        } catch (err) {
+            setVideoMsg(err.message || 'Failed to load videos.');
+        } finally {
+            setLoadingVideos(false);
+        }
+    };
+
+    const handleAdminVideoCategoryChange = async (videoId, category) => {
+        try {
+            const resp = await updateAdminVideo(videoId, { category }, passwordInput);
+            setAdminVideos((prev) => prev.map((v) => (v.videoId === videoId ? resp.video : v)));
+        } catch (err) {
+            alert(err.message || 'Failed to update category');
+        }
+    };
+
+    const handleAdminVideoToggleActive = async (video) => {
+        try {
+            const resp = await updateAdminVideo(video.videoId, { isActive: !video.isActive }, passwordInput);
+            setAdminVideos((prev) => prev.map((v) => (v.videoId === video.videoId ? resp.video : v)));
+        } catch (err) {
+            alert(err.message || 'Failed to update visibility');
+        }
+    };
+
+    const handleAdminVideoSync = async () => {
+        setVideoSyncing(true);
+        setVideoMsg('');
+        try {
+            const resp = await syncAdminVideos(passwordInput);
+            const s = resp?.summary;
+            setVideoMsg(
+                s ? `Synced (${s.mode}): ${s.inserted} new, ${s.updated} updated across ${s.channelsChecked} channels.` : 'Sync completed.'
+            );
+            fetchAdminVideos();
+        } catch (err) {
+            setVideoMsg(err.message || 'Video sync failed.');
+        } finally {
+            setVideoSyncing(false);
+        }
+    };
 
     const fetchUsers = async () => {
         setLoadingUsers(true);
@@ -320,6 +382,12 @@ export default function AdminPanel() {
                 >
                     Matches
                 </button>
+                <button
+                    className={`admin-tab ${activeTab === 'videos' ? 'active' : ''}`}
+                    onClick={() => setActiveTab('videos')}
+                >
+                    Videos
+                </button>
 
                 <button
                     className={`admin-tab ${activeTab === 'settings' ? 'active' : ''}`}
@@ -348,6 +416,108 @@ export default function AdminPanel() {
                             <h3>News Articles</h3>
                             <p className="admin-stat">156</p>
                         </div>
+                    </div>
+                )}
+
+                {activeTab === 'videos' && (
+                    <div className="admin-panel-section">
+                        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '12px' }}>
+                            <div>
+                                <h2>CricZone Media Management</h2>
+                                <p>Manage synced official cricket videos, categories, and visibility.</p>
+                            </div>
+                            <button
+                                type="button"
+                                className="admin-btn primary"
+                                onClick={handleAdminVideoSync}
+                                disabled={videoSyncing}
+                            >
+                                {videoSyncing ? 'Syncing...' : 'Sync Videos Now'}
+                            </button>
+                        </div>
+
+                        <div style={{ display: 'flex', gap: '12px', flexWrap: 'wrap', marginTop: '14px' }}>
+                            <select
+                                aria-label="Filter videos by category"
+                                value={videoCategoryFilter}
+                                onChange={(e) => setVideoCategoryFilter(e.target.value)}
+                                className="admin-login-input"
+                                style={{ width: 'auto', margin: 0 }}
+                            >
+                                <option value="all">All Categories</option>
+                                <option value="highlights">Highlights</option>
+                                <option value="news">Cricket News</option>
+                                <option value="interviews">Interviews</option>
+                                <option value="ipl">IPL</option>
+                            </select>
+                            <select
+                                aria-label="Filter videos by visibility"
+                                value={videoStatusFilter}
+                                onChange={(e) => setVideoStatusFilter(e.target.value)}
+                                className="admin-login-input"
+                                style={{ width: 'auto', margin: 0 }}
+                            >
+                                <option value="all">All Statuses</option>
+                                <option value="active">Active Only</option>
+                                <option value="hidden">Hidden Only</option>
+                            </select>
+                        </div>
+
+                        {videoMsg && <p style={{ marginTop: '10px', fontWeight: 600 }}>{videoMsg}</p>}
+
+                        {loadingVideos ? (
+                            <p style={{ marginTop: '1rem' }}>Loading videos...</p>
+                        ) : (
+                            <div className="placeholder-table" style={{ marginTop: '1rem', overflowX: 'auto' }}>
+                                <table className="admin-table">
+                                    <thead>
+                                        <tr>
+                                            <th>Title</th>
+                                            <th>Channel</th>
+                                            <th>Published</th>
+                                            <th>Category</th>
+                                            <th>Status</th>
+                                            <th>Actions</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody>
+                                        {adminVideos.length > 0 ? adminVideos.map((vid) => (
+                                            <tr key={vid.videoId} style={{ opacity: vid.isActive ? 1 : 0.6 }}>
+                                                <td style={{ maxWidth: '320px' }}>{vid.title}</td>
+                                                <td>{vid.channelName}</td>
+                                                <td>{vid.publishedAt ? new Date(vid.publishedAt).toLocaleDateString() : '-'}</td>
+                                                <td>
+                                                    <select
+                                                        aria-label={`Category for ${vid.title}`}
+                                                        value={vid.category}
+                                                        onChange={(e) => handleAdminVideoCategoryChange(vid.videoId, e.target.value)}
+                                                    >
+                                                        <option value="highlights">Highlights</option>
+                                                        <option value="news">Cricket News</option>
+                                                        <option value="interviews">Interviews</option>
+                                                        <option value="ipl">IPL</option>
+                                                    </select>
+                                                </td>
+                                                <td>{vid.isActive ? 'Active' : 'Hidden'}</td>
+                                                <td>
+                                                    <button
+                                                        type="button"
+                                                        className="admin-btn small"
+                                                        onClick={() => handleAdminVideoToggleActive(vid)}
+                                                    >
+                                                        {vid.isActive ? 'Hide' : 'Restore'}
+                                                    </button>
+                                                </td>
+                                            </tr>
+                                        )) : (
+                                            <tr>
+                                                <td colSpan="6" style={{ textAlign: 'center' }}>No videos found.</td>
+                                            </tr>
+                                        )}
+                                    </tbody>
+                                </table>
+                            </div>
+                        )}
                     </div>
                 )}
 

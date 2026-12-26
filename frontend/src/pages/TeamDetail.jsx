@@ -1,9 +1,12 @@
 import React, { useEffect, useState } from 'react';
 import { useParams, useLocation, Link } from 'react-router-dom';
 
-import { getTeamSchedule, getTeamResults, getTeamNews, getTeamPlayers, getTeamStats, getImageUrl } from '../api/cricapi';
+import { getTeamSchedule, getTeamResults, getTeamNews, getTeamPlayers, getImageUrl } from '../api/cricapi';
+import { getNewsImage } from '../utils/images';
+import { getTeamFlagUrl, getTeamInitials } from '../utils/teamFlags';
 import BackButton from '../components/BackButton';
 import Loader from '../components/Loader';
+import SportScoreAttribution from '../components/SportScoreAttribution';
 import './Css/teams.css'; // Reusing teams css for base styles, might need specific ones
 
 export default function TeamDetail() {
@@ -16,6 +19,7 @@ export default function TeamDetail() {
 
     // Quick access to basic team info passed from previous page
     const teamInfo = location.state?.team || { teamName: 'Team Details', imageId: null };
+    const teamLookupKey = (teamInfo.teamName && teamInfo.teamName !== 'Team Details') ? teamInfo.teamName : id;
 
     useEffect(() => {
         setSearchTerm(''); // Reset search on tab change
@@ -27,23 +31,26 @@ export default function TeamDetail() {
 
                 switch (activeTab) {
                     case 'schedule':
-                        response = await getTeamSchedule(id);
+                        response = await getTeamSchedule(teamLookupKey);
                         break;
                     case 'results':
-                        response = await getTeamResults(id);
+                        response = await getTeamResults(teamLookupKey);
                         break;
                     case 'news':
-                        response = await getTeamNews(id);
-                        // Filter out valid news items immediately if needed
+                        response = await getTeamNews(teamLookupKey);
                         if (response.data && response.data.storyList) {
-                            response.data.storyList = response.data.storyList.filter(item => item.story);
+                            const wantsWomen = /\bwomen\b/i.test(teamLookupKey);
+                            const womenPattern = /\b(women|women's|womens|wpl|wbbl)\b/i;
+                            response.data.storyList = response.data.storyList.filter(item => {
+                                if (!item.story) return false;
+                                const text = `${item.story.hline || ''} ${item.story.headline || ''} ${item.story.intro || ''}`;
+                                const isWomenStory = womenPattern.test(text);
+                                return wantsWomen ? isWomenStory : !isWomenStory;
+                            });
                         }
                         break;
                     case 'players':
-                        response = await getTeamPlayers(id);
-                        break;
-                    case 'stats':
-                        response = await getTeamStats(id);
+                        response = await getTeamPlayers(teamLookupKey);
                         break;
                     default:
                         break;
@@ -60,7 +67,7 @@ export default function TeamDetail() {
         if (id) {
             fetchData();
         }
-    }, [id, activeTab]);
+    }, [id, teamLookupKey, activeTab]);
 
 
 
@@ -111,13 +118,18 @@ export default function TeamDetail() {
                                                 <div className="match-info-left">
                                                     <div className="series-name">{match.seriesName}</div>
                                                     <div className="match-title">
-                                                        {match.team1?.teamName} vs {match.team2?.teamName}
+                                                        {match.team1?.teamName} {match.team1?.score ? `(${match.team1.score})` : ''} vs {match.team2?.teamName} {match.team2?.score ? `(${match.team2.score})` : ''}
                                                     </div>
-                                                    <div className="match-venue">{match.venueInfo?.ground}, {match.venueInfo?.city}</div>
+                                                    <div className="match-venue">{[match.venueInfo?.ground, match.venueInfo?.city].filter(Boolean).join(', ')}</div>
                                                     <div className="match-status" style={{ color: match.state === 'Complete' ? '#388e3c' : '#f57c00' }}>
                                                         {match.status || match.matchDesc}
                                                     </div>
                                                 </div>
+                                                {match.matchId && (
+                                                    <Link to={`/scorecard/${match.matchId}`} style={{ fontSize: '0.85rem', fontWeight: 600, color: '#2563eb', textDecoration: 'none', alignSelf: 'center' }}>
+                                                        Details →
+                                                    </Link>
+                                                )}
                                             </div>
                                         );
                                     })}
@@ -129,27 +141,38 @@ export default function TeamDetail() {
 
             case 'news':
                 const stories = tabData.storyList;
-                if (!stories || stories.length === 0) return <div>No news found.</div>;
+                if (!stories || stories.length === 0) return <div className="no-data">No news found for {teamLookupKey}.</div>;
                 return (
                     <div className="news-grid">
                         {stories.map((item, idx) => {
                             const story = item.story;
                             if (!story) return null;
+                            const rawImg = story.imageId || story.coverImage?.id;
+                            const imgSrc = rawImg
+                                ? (String(rawImg).startsWith('http') ? rawImg : getNewsImage(rawImg))
+                                : null;
+                            const pubDate = story.pubTime && !isNaN(Number(story.pubTime))
+                                ? new Date(Number(story.pubTime)).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })
+                                : '';
+
                             return (
-                                <Link to={`/news/${story.id}`} key={story.id || idx} className="news-card" style={{ textDecoration: 'none', color: 'inherit' }}>
-                                    {story.coverImage?.id && (
+                                <Link to={`/news/${story.id}`} key={story.id || idx} className="news-card">
+                                    {imgSrc && (
                                         <img
-                                            src={getImageUrl(story.coverImage.id)}
-                                            alt={story.hline}
+                                            src={imgSrc}
+                                            alt={story.hline || story.headline}
                                             className="news-img"
+                                            referrerPolicy="no-referrer"
+                                            onError={(e) => { e.target.style.display = 'none'; }}
                                         />
                                     )}
                                     <div className="news-content">
-                                        <h3>{story.hline}</h3>
-                                        <p>{story.intro}</p>
+                                        {pubDate && <span className="news-date-label">{pubDate}</span>}
+                                        <h3>{story.hline || story.headline}</h3>
+                                        {story.intro && <p>{story.intro}</p>}
                                     </div>
                                 </Link>
-                            )
+                            );
                         })}
                     </div>
                 );
@@ -180,11 +203,15 @@ export default function TeamDetail() {
                         />
                         {filteredPlayers.length === 0 ? <p>No players found.</p> : (
                             <div className="teams-grid">
-                                {filteredPlayers.map(p => (
-                                    <Link to={`/players/${p.id}?name=${encodeURIComponent(p.name)}`} key={p.id} className="team-card player-card">
+                                {filteredPlayers.map((p, pIdx) => (
+                                    <Link to={`/players/${p.id}?name=${encodeURIComponent(p.name)}`} key={`${p.id}-${pIdx}`} className="team-card player-card">
                                         {p.imageId ? (
-                                            <img src={getImageUrl(p.imageId)} alt={p.name} className="team-flag" />
-                                        ) : <div className="team-flag placeholder" style={{ background: '#eee', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>N/A</div>}
+                                            <img src={getImageUrl(p.imageId)} alt={p.name} className="team-flag" style={{ objectFit: 'cover', objectPosition: 'top' }} />
+                                        ) : (
+                                            <div className="team-flag placeholder" style={{ background: '#1e293b', color: '#fff', display: 'flex', alignItems: 'center', justifyContent: 'center', fontWeight: 700, fontSize: '1.1rem' }}>
+                                                {(p.name || 'PL').split(' ').map(w => w[0]).join('').slice(0, 2).toUpperCase()}
+                                            </div>
+                                        )}
                                         <h3>{p.name}</h3>
                                         <div className="team-short-name">{p.role || 'Player'}</div>
                                     </Link>
@@ -204,14 +231,22 @@ export default function TeamDetail() {
             <div className="teams-container">
                 <BackButton />
                 <div className="team-detail-header">
-                    <img src={getImageUrl(teamInfo.imageId)} alt={teamInfo.teamName} className="team-detail-flag" />
-                    <h1>{teamInfo.teamName}</h1>
+                    <img
+                        src={getTeamFlagUrl(tabData?.team || teamInfo, teamInfo.teamName || teamLookupKey) || `https://placehold.co/105x70/1e293b/ffffff?text=${encodeURIComponent(getTeamInitials(teamLookupKey))}`}
+                        alt={teamInfo.teamName}
+                        className="team-detail-flag"
+                        onError={(e) => { e.target.onerror = null; e.target.src = `https://placehold.co/105x70/1e293b/ffffff?text=${encodeURIComponent(getTeamInitials(teamLookupKey))}`; }}
+                    />
+                    <h1>{tabData?.team?.name || teamInfo.teamName}</h1>
                 </div>
 
-                <div className="schedule-tabs">
-                    {['schedule', 'results', 'news', 'players', 'stats'].map(tab => (
+                <div className="schedule-tabs" role="tablist" aria-label="Team sections">
+                    {['schedule', 'results', 'news', 'players'].map(tab => (
                         <button
                             key={tab}
+                            type="button"
+                            role="tab"
+                            aria-selected={activeTab === tab}
                             className={`tab-btn ${activeTab === tab ? 'active' : ''}`}
                             onClick={() => setActiveTab(tab)}
                         >
@@ -223,6 +258,7 @@ export default function TeamDetail() {
                 <div className="team-content-area">
                     {renderContent()}
                 </div>
+                <SportScoreAttribution />
             </div>
         </div>
     );

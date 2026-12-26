@@ -57,9 +57,59 @@
 
 .search-container {
     max-width: 700px;
-    margin: 0 auto;
+    margin: 0 auto 1.5rem auto;
     position: relative;
-    margin-bottom: 4rem;
+}
+
+.livescore-filters {
+    display: flex;
+    justify-content: center;
+    gap: 10px;
+    flex-wrap: wrap;
+    margin-bottom: 1rem;
+    align-items: center;
+    padding: 0 16px;
+}
+
+.filter-pill {
+    min-height: 38px;
+    padding: 8px 16px;
+    border-radius: 6px;
+    border: 1px solid #cbd5e1;
+    background: #ffffff;
+    color: #334155;
+    font-weight: 600;
+    font-size: 0.875rem;
+    cursor: pointer;
+    transition: border-color 0.15s ease, background-color 0.15s ease;
+}
+
+.filter-pill:hover:not(:disabled) {
+    border-color: #15803d;
+}
+
+.filter-pill.active {
+    background: #15803d;
+    border-color: #15803d;
+    color: #ffffff;
+}
+
+.filter-select {
+    min-height: 38px;
+    padding: 8px 14px;
+    border-radius: 6px;
+    border: 1px solid #cbd5e1;
+    background: #ffffff;
+    color: #0f172a;
+    font-weight: 600;
+    font-size: 0.875rem;
+    cursor: pointer;
+}
+
+.filter-pill:focus-visible,
+.filter-select:focus-visible {
+    outline: 2px solid #15803d;
+    outline-offset: 2px;
 }
 
 .live-search-input {

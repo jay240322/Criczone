@@ -1,39 +1,67 @@
 const mongoose = require('mongoose');
 
-const videoSchema = new mongoose.Schema({
-    videoId: {
-        type: String,
-        required: true,
-        unique: true
+const videoSchema = new mongoose.Schema(
+    {
+        videoId: {
+            type: String,
+            required: true,
+            unique: true,
+            trim: true
+        },
+        title: {
+            type: String,
+            required: true,
+            trim: true
+        },
+        description: {
+            type: String,
+            default: ''
+        },
+        thumbnail: {
+            type: String,
+            required: true
+        },
+        channelName: {
+            type: String,
+            required: true,
+            default: 'Official Cricket Channel',
+            trim: true
+        },
+        channelId: {
+            type: String,
+            required: true,
+            trim: true
+        },
+        category: {
+            type: String,
+            enum: ['highlights', 'news', 'interviews', 'ipl'],
+            default: 'highlights'
+        },
+        publishedAt: {
+            type: Date,
+            required: true,
+            default: Date.now
+        },
+        videoUrl: {
+            type: String,
+            required: true
+        },
+        isActive: {
+            type: Boolean,
+            default: true
+        },
+        adminModified: {
+            type: Boolean,
+            default: false
+        }
     },
-    title: {
-        type: String,
-        required: true
-    },
-    thumbnail: {
-        type: String,
-        required: true
-    },
-    channelTitle: {
-        type: String,
-        default: 'Unknown Channel'
-    },
-    publishTime: {
-        type: Date,
-        default: Date.now
-    },
-    category: {
-        type: String,
-        enum: ['highlight', 'classic', 'analysis', 'other'],
-        default: 'other'
-    },
-    createdAt: {
-        type: Date,
-        default: Date.now
+    {
+        timestamps: true
     }
-});
+);
 
-// Text index for searching
-videoSchema.index({ title: 'text', channelTitle: 'text' });
+videoSchema.index({ isActive: 1, publishedAt: -1 });
+videoSchema.index({ category: 1, isActive: 1, publishedAt: -1 });
+videoSchema.index({ title: 'text', description: 'text', channelName: 'text' });
 
 module.exports = mongoose.model('Video', videoSchema);

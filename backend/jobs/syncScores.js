@@ -1,11 +1,27 @@
 const Score = require("../models/Score");
-const { scrapeLiveMatches } = require("../scraper/espn/liveScraper");
+const sportscoreService = require("../services/sportscoreService");
 
 async function syncScores() {
     try {
         console.log("\n🔄 Starting live score sync...");
 
-        const matches = await scrapeLiveMatches();
+        try {
+            const ssResult = await sportscoreService.getMatches({ type: 'all', forceRefresh: true });
+            console.log(`🏏 SportScore synced ${ssResult.matches.length} matches (${ssResult.source})`);
+        } catch (ssErr) {
+            console.warn("⚠️ SportScore sync failed:", ssErr.message);
+        }
+
+        let matches = [];
+        try {
+            require.resolve("playwright");
+            const { scrapeLiveMatches } = require("../scraper/espn/liveScraper");
+            matches = await scrapeLiveMatches();
+        } catch (scraperErr) {
+            // Optional fallback scraper when Playwright is installed
+            const firstLine = (scraperErr.message || "").split("\n")[0];
+            console.warn("ESPN scraper skipped:", firstLine);
+        }
 
         console.log(`Found ${matches.length} matches`);
 

@@ -16,18 +16,14 @@ export default function PlayerDetail() {
         const fetchPlayer = async () => {
             try {
                 setLoading(true);
-                console.log(`Fetching stats for Player ID: ${id}`);
-                
-                // Get the player's name from query parameters
+                setError(null);
                 const queryParams = new URLSearchParams(window.location.search);
                 const passedName = queryParams.get('name') || '';
-
-                const { data } = await getPlayerStats(id, passedName);
-                console.log("Player Data:", data);
-                setData(data);
+                const resp = await getPlayerStats(id, passedName);
+                setData(resp.data);
             } catch (err) {
                 console.error("Error fetching player:", err);
-                setError(`Failed to load player details. Error: ${err.message}`);
+                setError(`Failed to load player details: ${err.message}`);
             } finally {
                 setLoading(false);
             }
@@ -37,39 +33,51 @@ export default function PlayerDetail() {
     }, [id]);
 
     if (loading) return <Loader message="Loading Player Info..." />;
-    if (error) return (
-        <div className="error-container">
-            <p>Error for Player ID: {id}</p>
-            <p>{error}</p>
-        </div>
-    );
-    if (!data) return <div className="no-data">Player not found.</div>;
+    if (error) {
+        return (
+            <div className="teams-page-wrapper">
+                <div className="teams-container">
+                    <BackButton />
+                    <div className="no-data">{error}</div>
+                </div>
+            </div>
+        );
+    }
+    if (!data) {
+        return (
+            <div className="teams-page-wrapper">
+                <div className="teams-container">
+                    <BackButton />
+                    <div className="no-data">Player not found.</div>
+                </div>
+            </div>
+        );
+    }
 
-    // Parse new API structure
-    // Root keys: appIndex, rankings, recentBatting, recentBowling, faceImageId, etc.
-    // Name is confusingly not at root in debug output? Wait, debug output showed appIndex.seoTitle: "Virat Kohli Profile..."
-    // Usually there is a 'name' or 'userInfo' key. Let's look for known keys.
-    // Debug showed: "faceImageId": 616517
-
-    // Merge data and stats (for fallback local cache scenario where stats are nested)
     const pData = data.stats ? { ...data, ...data.stats } : data;
 
     let name = "Unknown Player";
     if (pData.appIndex && pData.appIndex.seoTitle) {
         name = pData.appIndex.seoTitle.split(" Profile")[0];
     }
-    if (pData.name) name = pData.name; // Use direct property if exists
+    if (pData.name) name = pData.name;
 
     const imageId = pData.faceImageId || pData.imageId;
     const dob = pData.DoBFormat;
-    const teams = pData.teamNameIds ? pData.teamNameIds.map(t => t.teamName).join(', ') : '';
+    const teams = pData.teamNameIds ? pData.teamNameIds.map(t => t.teamName).join(', ') : (pData.intlTeam || '');
+    const role = pData.role || '';
+    const batStyle = pData.bat || pData.battingStyle || '';
+    const bowlStyle = pData.bowl || pData.bowlingStyle || '';
+
+    const initials = name.split(' ').map(w => w[0]).join('').slice(0, 2).toUpperCase();
 
     return (
         <div className="teams-page-wrapper">
             <div className="teams-container">
                 <BackButton />
-                <div className="team-detail-header" style={{ position: 'relative' }}>
-                    <div style={{ position: 'absolute', top: '10px', right: '10px' }}>
+
+                <div className="player-hero-card">
+                    <div className="player-hero-actions">
                         <FavoriteButton
                             type="player"
                             itemId={id}
@@ -77,65 +85,116 @@ export default function PlayerDetail() {
                             imageUrl={imageId ? imageId.toString() : ""}
                         />
                     </div>
-                    <img
-                        src={getImageUrl(imageId)}
-                        alt={name}
-                        className="team-detail-flag"
-                        style={{ borderRadius: '50%', width: '150px', height: '150px', objectFit: 'cover', objectPosition: 'top' }}
-                    />
-                    <h1>{name}</h1>
+
+                    <div className="player-hero-main">
+                        {imageId ? (
+                            <img
+                                src={getImageUrl(imageId)}
+                                alt={name}
+                                className="player-avatar-large"
+                                referrerPolicy="no-referrer"
+                                onError={(e) => {
+                                    e.target.onerror = null;
+                                    e.target.style.display = 'none';
+                                }}
+                            />
+                        ) : (
+                            <div className="player-avatar-fallback">{initials}</div>
+                        )}
+
+                        <div className="player-hero-meta">
+                            {teams && <span className="player-team-pill">{teams}</span>}
+                            <h1>{name}</h1>
+                            <div className="player-facts-row">
+                                {role && <span><strong>Role:</strong> {role}</span>}
+                                {dob && <span><strong>Born:</strong> {dob}</span>}
+                                {batStyle && <span><strong>Batting:</strong> {batStyle}</span>}
+                                {bowlStyle && <span><strong>Bowling:</strong> {bowlStyle}</span>}
+                            </div>
+                        </div>
+                    </div>
                 </div>
 
-                <div className="player-info-card" style={{ background: 'white', padding: '2rem', borderRadius: '12px', boxShadow: '0 4px 6px rgba(0,0,0,0.05)', width: '100%', boxSizing: 'border-box' }}>
-                    <div className="info-grid" style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(250px, 1fr))', gap: '2rem' }}>
-                        <div>
-                            <h3>Personal Info</h3>
-                            <p><strong>Born:</strong> {dob || 'N/A'}</p>
-                            <p><strong>Teams:</strong> {teams || 'N/A'}</p>
-                        </div>
+                <div className="player-info-card">
+                    {pData.bio && (
+                        <section className="player-section">
+                            <h2>Biography</h2>
+                            <div
+                                className="player-bio-content"
+                                dangerouslySetInnerHTML={{ __html: pData.bio }}
+                            />
+                        </section>
+                    )}
 
-                        <div style={{ gridColumn: '1 / -1' }}>
-                            <h3>Bio</h3>
-                            <div dangerouslySetInnerHTML={{ __html: pData.bio || 'No bio available.' }} />
-                        </div>
-
-                        {pData.rankings && (
-                            <div>
-                                <h3>Rankings</h3>
+                    {pData.rankings && (
+                        <section className="player-section">
+                            <h2>ICC Rankings</h2>
+                            <div className="player-rankings-grid">
                                 {Object.entries(pData.rankings).map(([format, ranks]) => (
-                                    <div key={format} style={{ marginBottom: '0.5rem' }}>
-                                        <strong style={{ textTransform: 'capitalize' }}>{format}:</strong>
-                                        {Object.entries(ranks).map(([k, v]) => <span key={k} style={{ marginLeft: '10px' }}>{k.replace('BestRank', '').replace('Rank', '')}: #{v}</span>)}
+                                    <div key={format} className="player-ranking-box">
+                                        <strong style={{ textTransform: 'uppercase' }}>{format}</strong>
+                                        <div className="player-ranking-values">
+                                            {Object.entries(ranks).map(([k, v]) => (
+                                                <span key={k}>
+                                                    {k.replace('BestRank', '').replace('Rank', '')}: #{v}
+                                                </span>
+                                            ))}
+                                        </div>
                                     </div>
                                 ))}
                             </div>
-                        )}
-                    </div>
+                        </section>
+                    )}
 
-                    {/* Recent Batting */}
-                    {pData.recentBatting && (
-                        <div style={{ marginTop: '2rem' }}>
-                            <h3>Recent Batting</h3>
-                            <div style={{ overflowX: 'auto' }}>
-                                <table style={{ width: '100%', borderCollapse: 'collapse', marginTop: '1rem' }}>
+                    {pData.recentBatting && pData.recentBatting.rows?.length > 0 && (
+                        <section className="player-section">
+                            <h2>Batting Record</h2>
+                            <div className="player-table-wrap">
+                                <table className="player-table">
                                     <thead>
-                                        <tr style={{ background: '#f5f5f5', textAlign: 'left' }}>
-                                            {pData.recentBatting.headers.map(h => <th key={h} style={{ padding: '0.8rem' }}>{h}</th>)}
+                                        <tr>
+                                            {pData.recentBatting.headers.map(h => <th key={h}>{h}</th>)}
                                         </tr>
                                     </thead>
                                     <tbody>
                                         {pData.recentBatting.rows.map((row, idx) => (
-                                            <tr key={idx} style={{ borderBottom: '1px solid #eee' }}>
-                                                {row.values.map((v, i) => <td key={i} style={{ padding: '0.8rem' }}>{v}</td>)}
+                                            <tr key={idx}>
+                                                {row.values.map((v, i) => <td key={i}>{v}</td>)}
                                             </tr>
                                         ))}
                                     </tbody>
                                 </table>
                             </div>
-                        </div>
+                        </section>
+                    )}
+
+                    {pData.recentBowling && pData.recentBowling.rows?.length > 0 && (
+                        <section className="player-section">
+                            <h2>Bowling Record</h2>
+                            <div className="player-table-wrap">
+                                <table className="player-table">
+                                    <thead>
+                                        <tr>
+                                            {pData.recentBowling.headers.map(h => <th key={h}>{h}</th>)}
+                                        </tr>
+                                    </thead>
+                                    <tbody>
+                                        {pData.recentBowling.rows.map((row, idx) => (
+                                            <tr key={idx}>
+                                                {row.values.map((v, i) => <td key={i}>{v}</td>)}
+                                            </tr>
+                                        ))}
+                                    </tbody>
+                                </table>
+                            </div>
+                        </section>
+                    )}
+
+                    {!pData.bio && !pData.recentBatting?.rows?.length && !pData.recentBowling?.rows?.length && (
+                        <div className="no-data">Detailed career statistics are not available for this player yet.</div>
                     )}
                 </div>
             </div>
         </div>
     );
-};
+}

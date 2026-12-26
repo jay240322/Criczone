@@ -1,7 +1,9 @@
 import React, { useEffect, useState } from 'react';
+import { Link } from 'react-router-dom';
 import { getScheduleByType } from '../api/cricapi';
 import BackButton from '../components/BackButton';
 import Loader from '../components/Loader';
+import SportScoreAttribution from '../components/SportScoreAttribution';
 import './Css/schedule.css';
 
 export default function Schedule() {
@@ -96,8 +98,18 @@ export default function Schedule() {
                                             <div className="match-title">{match.team1?.teamName} vs {match.team2?.teamName}, {match.matchDesc}</div>
                                             <div className="match-venue">{match.venueInfo?.ground}, {match.venueInfo?.city}</div>
                                         </div>
-                                        <div className="match-time-badge">
-                                            {new Date(parseInt(match.startDate)).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
+                                        <div style={{ display: 'flex', alignItems: 'center', gap: '12px', flexWrap: 'wrap' }}>
+                                            <div className="match-time-badge">
+                                                {new Date(parseInt(match.startDate)).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
+                                            </div>
+                                            {match.matchId && (
+                                                <Link
+                                                    to={`/scorecard/${match.matchId}`}
+                                                    style={{ fontSize: '0.85rem', fontWeight: 700, color: '#15803d', textDecoration: 'none' }}
+                                                >
+                                                    View Scorecard
+                                                </Link>
+                                            )}
                                         </div>
                                     </div>
                                 ))}
@@ -108,6 +120,7 @@ export default function Schedule() {
                         <div className="no-data">No schedule data available.</div>
                     )}
                 </div>
+                <SportScoreAttribution />
             </div>
         </div>
     );

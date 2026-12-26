@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { useParams } from 'react-router-dom';
-import { getHybridNewsDetail, getImageUrl } from '../api/cricapi';
-// import { getNewsImage } from '../utils/images';
+import { getHybridNewsDetail } from '../api/cricapi';
+import { getNewsImage } from '../utils/images';
 import BackButton from '../components/BackButton';
 import Loader from '../components/Loader';
 import './Css/NewsDetailed.css';
@@ -17,8 +17,8 @@ export default function NewsDetailed() {
         const fetchDetail = async () => {
             try {
                 setLoading(true);
+                setError(null);
                 const response = await getHybridNewsDetail(id);
-                console.log("News Detail Source:", response.source);
                 setNewsData(response.data);
             } catch (err) {
                 console.error("Error fetching news detail:", err);
@@ -33,69 +33,104 @@ export default function NewsDetailed() {
         }
     }, [id]);
 
-
-
-    const renderContent = (contentData) => {
-        // 1. If content is a simple string, return it wrapped in p
-        if (typeof contentData === 'string') {
-            return <p>{contentData}</p>;
-        }
-
-        // 2. If it's an array
-        if (Array.isArray(contentData) && contentData.length > 0) {
-            return contentData.map((item, index) => {
-                // Case A: Array of strings
-                if (typeof item === 'string') {
-                    return <p key={index}>{item}</p>;
+    const extractParagraphs = (contentData) => {
+        const paragraphs = [];
+        if (typeof contentData === 'string' && contentData.trim()) {
+            paragraphs.push(contentData.trim());
+        } else if (Array.isArray(contentData)) {
+            contentData.forEach((item) => {
+                if (typeof item === 'string' && item.trim()) {
+                    paragraphs.push(item.trim());
+                } else if (item?.content?.contentValue && String(item.content.contentValue).trim()) {
+                    paragraphs.push(String(item.content.contentValue).trim());
+                } else if (item?.content && typeof item.content === 'string' && item.content.trim()) {
+                    paragraphs.push(item.content.trim());
                 }
-                // Case B: Complex structure from API (item.content.contentType...)
-                if (item.content && item.content.contentType === 'text') {
-                    return <p key={index}>{item.content.contentValue}</p>;
-                }
-                // Case C: Direct object with 'content' or 'value' (fallback)
-                if (item.content && typeof item.content === 'string') {
-                    return <p key={index}>{item.content}</p>;
-                }
-                return null;
             });
         }
-
-        // 3. Fallback: If no content, try generic description/intro
-        if (newsData.intro || newsData.description) {
-            return <p>{newsData.intro || newsData.description}</p>;
-        }
-
-        return <p>No detailed content available.</p>;
+        return paragraphs;
     };
 
     if (loading) return <Loader message="Loading Article..." />;
-    if (error) return <div className="news-error">{error}</div>;
-    if (!newsData) return <div className="news-error">Article not found.</div>;
+    if (error) {
+        return (
+            <div className="news-detailed-container">
+                <BackButton />
+                <div className="news-error">{error}</div>
+            </div>
+        );
+    }
+    if (!newsData) {
+        return (
+            <div className="news-detailed-container">
+                <BackButton />
+                <div className="news-error">Article not found.</div>
+            </div>
+        );
+    }
+
+    const rawTime = parseInt(newsData.publishTime || newsData.pubTime, 10);
+    const formattedDate = !isNaN(rawTime)
+        ? new Date(rawTime).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })
+        : '';
+
+    const rawImage = newsData.coverImage?.id || newsData.imageId;
+    const imageSrc = rawImage
+        ? (String(rawImage).startsWith('http') ? rawImage : getNewsImage(rawImage))
+        : null;
+
+    const paragraphs = extractParagraphs(newsData.content);
+    const introText = (newsData.intro || newsData.description || '').trim();
+    const showIntro = introText && !paragraphs.some((p) => p.includes(introText));
 
     return (
         <div className="news-detailed-container">
             <BackButton />
-            <div className="news-detailed-content">
+            <article className="news-detailed-content">
                 <h1 className="news-detailed-title">{newsData.headline || newsData.hline}</h1>
                 <p className="news-detailed-meta">
-                    {new Date(parseInt(newsData.publishTime || newsData.pubTime)).toLocaleString()} | {newsData.context}
+                    {[formattedDate, newsData.context].filter(Boolean).join(' · ')}
                 </p>
-                <div className="news-detailed-image">
-                    <img
-                        src={getImageUrl(newsData.coverImage?.id)}
-                        alt={newsData.coverImage?.caption || newsData.headline}
-                        className="news-detailed-img"
-                        referrerPolicy="no-referrer"
-                        onError={(e) => {
-                            e.target.style.display = 'none';
-                        }}
-                    />
-                    {newsData.coverImage?.caption && <p className="image-caption">{newsData.coverImage.caption}</p>}
-                </div>
+
+                {imageSrc && (
+                    <div className="news-detailed-image">
+                        <img
+                            src={imageSrc}
+                            alt={newsData.coverImage?.caption || newsData.headline || newsData.hline}
+                            className="news-detailed-img"
+                            referrerPolicy="no-referrer"
+                            onError={(e) => {
+                                e.target.parentElement.style.display = 'none';
+                            }}
+                        />
+                        {newsData.coverImage?.caption && (
+                            <p className="image-caption">{newsData.coverImage.caption}</p>
+                        )}
+                    </div>
+                )}
+
                 <div className="news-detailed-text">
-                    {renderContent(newsData.content)}
+                    {showIntro && <p className="news-lead">{introText}</p>}
+                    {paragraphs.length > 0 ? (
+                        paragraphs.map((text, idx) => <p key={idx}>{text}</p>)
+                    ) : !showIntro ? (
+                        <p>No detailed content available for this story.</p>
+                    ) : null}
                 </div>
-            </div>
+
+                {newsData.storyUrl && (
+                    <div className="news-source-link-wrap">
+                        <a
+                            href={newsData.storyUrl}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="news-source-link"
+                        >
+                            Read full coverage on {newsData.context || 'The Guardian'}
+                        </a>
+                    </div>
+                )}
+            </article>
         </div>
     );
-};
+}

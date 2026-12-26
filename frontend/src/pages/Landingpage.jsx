@@ -1,5 +1,5 @@
 import React from 'react';
-import { useNavigate } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
 import './Css/landingpage.css';
 import logo from '../assets/CricZone.png';
 
@@ -7,57 +7,65 @@ export default function LandingPage() {
     const navigate = useNavigate();
 
     return (
-        <div className="landing-container">
-            <div className="animated-bg">
-                <div className="circle circle-1"></div>
-                <div className="circle circle-2"></div>
-                <div className="circle circle-3"></div>
-            </div>
+        <div className="landing-shell">
+            <header className="landing-topbar">
+                <Link to="/home" className="landing-brand">
+                    <img src={logo} alt="CricZone" width="132" height="44" fetchPriority="high" />
+                </Link>
+                <nav className="landing-nav" aria-label="Primary">
+                    <Link to="/livescore">Live Scores</Link>
+                    <Link to="/schedule">Schedule</Link>
+                    <Link to="/news">News</Link>
+                    <Link to="/login" className="landing-signin">Sign in</Link>
+                </nav>
+            </header>
 
-            <div className="content-wrapper">
-                <h1 className="main-title">
-                    <span className="slide-up" style={{
-                        fontSize: "5rem",
-                        color: "var(--title-green)",
-                    }}><img src={logo} alt="Criczone" height="50%" width="50%" /></span>
-                </h1>
-                <p className="subtitle fade-in">
-                    Live Scores. Player Stats. The Heart of Cricket.
-                </p>
-                <div className="description fade-in-delay">
-                    Experience every boundary, wicket, and milestone in real-time.
-                    Your ultimate companion for everything cricket.
-                </div>
+            <main className="landing-main">
+                <section className="landing-hero">
+                    <h1>Live cricket scores, match schedules, and ball-by-ball archives.</h1>
+                    <p className="landing-lead">
+                        Follow active international and domestic fixtures with 30-second score updates,
+                        upcoming series calendars, and searchable match scorecards.
+                    </p>
+                    <div className="landing-actions">
+                        <button
+                            type="button"
+                            className="landing-cta-primary"
+                            onClick={() => navigate('/home')}
+                        >
+                            Open Live Scores
+                        </button>
+                        <Link to="/schedule" className="landing-cta-secondary">
+                            Browse Schedule
+                        </Link>
+                    </div>
+                </section>
 
-                <button className="get-started-btn bounce-in" onClick={() => navigate('/login')}>
-                    Get Started
-                </button>
-            </div>
-            <div className="features-section">
-                <div className="feature-card float-delay-1">
-                    <div className="card-icon">🔴</div>
-                    <h3>Live Score</h3>
-                    <p>Catch every ball, boundary, and wicket in real-time.</p>
-                </div>
-                <div className="feature-card float-delay-2">
-                    <div className="card-icon">📅</div>
-                    <h3>Past Matches</h3>
-                    <p>Relive the excitement with detailed match history.</p>
-                </div>
-                <div className="feature-card float-delay-3">
-                    <div className="card-icon">📰</div>
-                    <h3>Latest News</h3>
-                    <p>Stay updated with breaking stories and player stats.</p>
-                </div>
-            </div>
+                <section className="landing-summary" aria-label="Platform capabilities">
+                    <div className="summary-item">
+                        <h2>Live Scoreboard</h2>
+                        <p>Active matches refresh every 30 seconds with team totals, overs, and match status.</p>
+                    </div>
+                    <div className="summary-item">
+                        <h2>Match Archive</h2>
+                        <p>Search past scorecards by team, format, year, or venue across international and league cricket.</p>
+                    </div>
+                    <div className="summary-item">
+                        <h2>News &amp; Rankings</h2>
+                        <p>Read cricket stories, follow team rosters, and check ICC format rankings in one place.</p>
+                    </div>
+                </section>
+            </main>
 
             <footer className="landing-footer">
+                <p>&copy; 2026 CricZone. Created by Jay, Sumit, and Shubham.</p>
                 <div className="footer-links">
-                    <a href="#instagram">Instagram</a>
-                    <a href="#facebook">Facebook</a>
+                    <Link to="/livescore">Live Scores</Link>
+                    <Link to="/schedule">Schedule</Link>
+                    <Link to="/news">News</Link>
+                    <Link to="/rankings">Rankings</Link>
                 </div>
-                <p>&copy; 2026 CricZone. All rights reserved. | Created by Jay, Sumit, & Shubham</p>
             </footer>
         </div>
     );
-};
+}

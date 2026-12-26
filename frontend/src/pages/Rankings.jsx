@@ -89,12 +89,21 @@ export default function Rankings() {
                                     <td className={`rank-cell ${index < 3 ? 'top-rank' : ''}`}>#{item.rank}</td>
                                     <td className="player-cell">
                                         <Link to={`/players/${item.id}?name=${encodeURIComponent(item.name)}`} style={{ display: 'flex', alignItems: 'center', gap: '1.2rem', textDecoration: 'none' }}>
-                                            <img
-                                                src={getImageUrl(item.faceImageId)}
-                                                alt={item.name}
-                                                className="player-img"
-                                                onError={(e) => e.target.style.background = '#444'}
-                                            />
+                                            {item.faceImageId ? (
+                                                <img
+                                                    src={getImageUrl(item.faceImageId)}
+                                                    alt={item.name}
+                                                    className="player-img"
+                                                    onError={(e) => e.target.style.background = '#444'}
+                                                />
+                                            ) : (
+                                                <div
+                                                    className="player-img"
+                                                    style={{ background: '#1e293b', color: '#fff', display: 'flex', alignItems: 'center', justifyContent: 'center', fontWeight: 700, fontSize: '0.85rem' }}
+                                                >
+                                                    {(item.name || 'PL').split(' ').map(w => w[0]).join('').slice(0, 2).toUpperCase()}
+                                                </div>
+                                            )}
                                             <span className="player-name">{item.name}</span>
                                         </Link>
                                     </td>

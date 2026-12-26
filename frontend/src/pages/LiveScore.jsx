@@ -1,133 +1,182 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { getHybridMatches, getAllLocalMatches } from '../api/cricapi';
+import { getHybridMatches, getAllLocalMatches, searchSportScore } from '../api/cricapi';
+import { isMajorMatch, getTeamFlagUrl, getTeamInitials } from '../utils/teamFlags';
 import BackButton from '../components/BackButton';
 import Loader from '../components/Loader';
+import SportScoreAttribution from '../components/SportScoreAttribution';
 import './Css/LiveScore.css';
 import './Css/home.css'; // Inherit styling from Home
 
 export default function LiveScore() {
     const [searchTerm, setSearchTerm] = useState('');
+    const [activeTab, setActiveTab] = useState('all'); // 'all' | 'live' | 'upcoming' | 'results'
+    const [formatFilter, setFormatFilter] = useState('all'); // 'all' | 'odi' | 't20' | 'test' | 'other'
     const [matches, setMatches] = useState([]);
     const [loading, setLoading] = useState(false);
+    const [error, setError] = useState(null);
+    const [lastUpdated, setLastUpdated] = useState(null);
     const [headerText, setHeaderText] = useState('Live & Recent Matches');
     const navigate = useNavigate();
 
-    // 1. Initial Load: Sync Live Scores + Fetch History
+    const fetchMatches = useCallback(async (isBackground = false) => {
+        if (!isBackground) {
+            setLoading(true);
+            setError(null);
+        }
+        try {
+            const [matchResp, localResp] = await Promise.all([
+                getHybridMatches(activeTab),
+                activeTab === 'results'
+                    ? getAllLocalMatches('historical')
+                    : (activeTab === 'all' || activeTab === 'live' ? getAllLocalMatches() : Promise.resolve([]))
+            ]);
+
+            let liveMatches = [];
+            const localMatches = Array.isArray(localResp) ? localResp : [];
+
+            if (matchResp.source === 'external' && matchResp.data && matchResp.data.typeMatches) {
+                matchResp.data.typeMatches.forEach(series => {
+                    if (series.seriesMatches) {
+                        series.seriesMatches.forEach(seriesMatch => {
+                            if (seriesMatch.seriesAdWrapper) {
+                                liveMatches.push(...(seriesMatch.seriesAdWrapper.matches || []));
+                            } else if (seriesMatch.matches) {
+                                liveMatches.push(...seriesMatch.matches);
+                            }
+                        });
+                    }
+                });
+            } else if (Array.isArray(matchResp.data)) {
+                liveMatches = matchResp.data;
+            }
+
+            if (matchResp.error && liveMatches.length === 0 && localMatches.length === 0) {
+                setError('Unable to fetch scores right now. Please try again.');
+            }
+
+            const matchMap = new Map();
+            liveMatches.forEach(m => {
+                const id = m.matchInfo?.matchId || m.id || m.matchId;
+                if (id) matchMap.set(String(id), m);
+            });
+
+            localMatches.forEach(m => {
+                const id = m.matchId || m.id;
+                if (id && !matchMap.has(String(id))) {
+                    if (activeTab === 'results') {
+                        const stateLower = (m.state || m.status || '').toLowerCase();
+                        if (stateLower.includes('complete') || stateLower.includes('won') || stateLower.includes('finished') || m.source === 'historical') {
+                            matchMap.set(String(id), m);
+                        }
+                    } else if (activeTab === 'live') {
+                        const stateLower = (m.state || m.status || '').toLowerCase();
+                        if (m.sportscoreStatus === 'live' || stateLower.includes('progress')) {
+                            matchMap.set(String(id), m);
+                        }
+                    } else {
+                        matchMap.set(String(id), m);
+                    }
+                }
+            });
+
+            const mergedListAll = Array.from(matchMap.values()).sort((a, b) => {
+                const statusA = (a.matchInfo?.status || a.status || '').toLowerCase();
+                const statusB = (b.matchInfo?.status || b.status || '').toLowerCase();
+                const stateA = (a.state || '').toLowerCase();
+                const stateB = (b.state || '').toLowerCase();
+
+                const isLiveA = stateA.includes('progress') || statusA.includes('live') || statusA.includes('innings');
+                const isLiveB = stateB.includes('progress') || statusB.includes('live') || statusB.includes('innings');
+
+                if (isLiveA && !isLiveB) return -1;
+                if (!isLiveA && isLiveB) return 1;
+
+                const dateA = new Date(a.matchInfo?.startDate || a.startDate || 0);
+                const dateB = new Date(b.matchInfo?.startDate || b.startDate || 0);
+                return activeTab === 'upcoming' ? dateA - dateB : dateB - dateA;
+            });
+
+            // Filter to major leagues & major international fixtures when available
+            const majorFiltered = mergedListAll.filter(isMajorMatch);
+            const mergedList = majorFiltered.length > 0 ? majorFiltered : mergedListAll;
+
+            setMatches(mergedList);
+            setLastUpdated(new Date());
+            const tabTitles = {
+                all: 'Live & Recent Matches',
+                live: 'Live Matches',
+                upcoming: 'Upcoming Fixtures',
+                results: 'Historical Results'
+            };
+            setHeaderText(mergedList.length > 0 ? (tabTitles[activeTab] || 'Live & Recent Matches') : 'No Matches Found');
+        } catch (err) {
+            console.error('Error syncing:', err);
+            if (!isBackground) {
+                setError('Failed to load matches. Please check your connection and try again.');
+            }
+        } finally {
+            if (!isBackground) setLoading(false);
+        }
+    }, [activeTab]);
+
+    // 1. Initial Load + Automatic 30s Score Refresh
     useEffect(() => {
         if (searchTerm.length > 0) return;
 
-        const fetchLive = async () => {
-            setLoading(true);
-            try {
-                // Parallel Fetch: Hybrid (Live) + Local (History)
-                const [matchResp, localResp] = await Promise.all([
-                    getHybridMatches(),
-                    getAllLocalMatches()
-                ]);
+        fetchMatches(false);
 
-                let liveMatches = [];
-                let localMatches = Array.isArray(localResp) ? localResp : [];
+        const intervalId = setInterval(() => {
+            fetchMatches(true);
+        }, 30000);
 
-                // Parse Live Matches
-                if (matchResp.source === 'external' && matchResp.data && matchResp.data.typeMatches) {
-                    matchResp.data.typeMatches.forEach(series => {
-                        if (series.seriesMatches) {
-                            series.seriesMatches.forEach(seriesMatch => {
-                                if (seriesMatch.seriesAdWrapper) {
-                                    liveMatches.push(...(seriesMatch.seriesAdWrapper.matches || []));
-                                } else if (seriesMatch.matches) {
-                                    liveMatches.push(...seriesMatch.matches);
-                                }
-                            });
-                        }
-                    });
-                } else if (matchResp.source === 'local-cache' && Array.isArray(matchResp.data)) {
-                    liveMatches = matchResp.data;
-                }
+        return () => clearInterval(intervalId);
+    }, [searchTerm, fetchMatches]);
 
-                // Merge Logic:
-                // 1. Create a Map of Live Matches by ID
-                const matchMap = new Map();
+    const [searchMeta, setSearchMeta] = useState({ teams: [], tournaments: [], players: [] });
 
-                // Add Live Matches (Priority)
-                liveMatches.forEach(m => {
-                    const id = m.matchInfo?.matchId || m.id || m.matchId; // robust id check
-                    if (id) matchMap.set(String(id), m);
-                });
-
-                // Add Local Matches (Only if not already present)
-                localMatches.forEach(m => {
-                    const id = m.matchId || m.id;
-                    if (id && !matchMap.has(String(id))) {
-                        matchMap.set(String(id), m);
-                    }
-                });
-
-                // Convert Map back to Array and Sort
-                // Sort by: Live Status first, then Date Descending
-                const mergedList = Array.from(matchMap.values()).sort((a, b) => {
-                    // Helper to get status
-                    const statusA = (a.matchInfo?.status || a.status || '').toLowerCase();
-                    const statusB = (b.matchInfo?.status || b.status || '').toLowerCase();
-
-                    const isLiveA = statusA.includes('live') || statusA.includes('progress');
-                    const isLiveB = statusB.includes('live') || statusB.includes('progress');
-
-                    if (isLiveA && !isLiveB) return -1;
-                    if (!isLiveA && isLiveB) return 1;
-
-                    // If both live or both not live, sort by Date
-                    const dateA = new Date(a.matchInfo?.startDate || a.startDate || 0);
-                    const dateB = new Date(b.matchInfo?.startDate || b.startDate || 0);
-
-                    return dateB - dateA; // Newest first
-                });
-
-                if (mergedList.length > 0) {
-                    setMatches(mergedList);
-                } else {
-                    setMatches([]);
-                    setHeaderText("No Matches Found");
-                }
-
-            } catch (err) {
-                console.error("Error syncing:", err);
-            } finally {
-                setLoading(false);
-            }
-        };
-
-        fetchLive();
-    }, [searchTerm]);
-
-    // 2. Search Logic
+    // 2. Search Logic (searches matches, teams, tournaments, and players via backend)
     useEffect(() => {
         if (searchTerm.length === 0) {
-            // Restore default behaviour (fetched by other useEffect when searchTerm is empty)
+            setSearchMeta({ teams: [], tournaments: [], players: [] });
             return;
         }
 
-        // IMMEDIATE UI UPDATE:
-        // 1. Hide default matches
         setMatches([]);
-        // 2. Show "Word Match" header
-        setHeaderText("Word Match");
+        setHeaderText("Search Results");
 
         if (searchTerm.length <= 1) return;
 
         const timer = setTimeout(async () => {
             setLoading(true);
+            setError(null);
             try {
                 const baseUrl = process.env.REACT_APP_BACKEND_URL || 'http://localhost:5000/api';
-                const res = await fetch(`${baseUrl}/scores/search?query=${encodeURIComponent(searchTerm)}`);
-                const data = await res.json();
-                if (Array.isArray(data)) {
-                    setMatches(data);
-                    setHeaderText(`Results for "${searchTerm}"`);
-                }
+                const [dbRes, ssSearch] = await Promise.all([
+                    fetch(`${baseUrl}/scores/search?query=${encodeURIComponent(searchTerm)}`).then(r => r.ok ? r.json() : []).catch(() => []),
+                    searchSportScore(searchTerm).catch(() => ({ matches: [], teams: [], tournaments: [], players: [] }))
+                ]);
+
+                const combinedMap = new Map();
+                (ssSearch.matches || []).forEach(m => {
+                    if (m.matchId) combinedMap.set(String(m.matchId), m);
+                });
+                (Array.isArray(dbRes) ? dbRes : []).forEach(m => {
+                    if (m.matchId && !combinedMap.has(String(m.matchId))) {
+                        combinedMap.set(String(m.matchId), m);
+                    }
+                });
+
+                setMatches(Array.from(combinedMap.values()));
+                setSearchMeta({
+                    teams: ssSearch.teams || [],
+                    tournaments: ssSearch.tournaments || [],
+                    players: ssSearch.players || []
+                });
+                setHeaderText(`Results for "${searchTerm}"`);
             } catch (err) {
                 console.error("Search error:", err);
+                setError("Search failed. Please try again.");
             } finally {
                 setLoading(false);
             }
@@ -148,15 +197,72 @@ export default function LiveScore() {
                 <p className="live-score-subtitle">
                     Catch real-time scores from around the globe. Can't find it? Search our archive of 21,000+ matches.
                 </p>
-                <div className="search-container">
+                <div className="search-container" style={{ display: 'flex', gap: '8px', alignItems: 'center' }}>
                     <input
+                        id="livescore-search"
+                        name="search"
                         type="text"
+                        aria-label="Search matches by team, series, or venue"
                         placeholder="Search team (e.g. 'India'), series or venue..."
                         value={searchTerm}
                         onChange={(e) => setSearchTerm(e.target.value)}
                         className="live-search-input"
                     />
+                    {searchTerm && (
+                        <button
+                            type="button"
+                            onClick={() => setSearchTerm('')}
+                            className="filter-pill"
+                            style={{ flexShrink: 0 }}
+                        >
+                            Clear
+                        </button>
+                    )}
                 </div>
+                {!searchTerm && (
+                    <div className="livescore-filters">
+                        {[
+                            { key: 'all', label: 'All' },
+                            { key: 'live', label: 'Live' },
+                            { key: 'upcoming', label: 'Upcoming' },
+                            { key: 'results', label: 'Results' }
+                        ].map(tab => (
+                            <button
+                                key={tab.key}
+                                type="button"
+                                onClick={() => setActiveTab(tab.key)}
+                                className={`filter-pill ${activeTab === tab.key ? 'active' : ''}`}
+                            >
+                                {tab.label}
+                            </button>
+                        ))}
+                        <select
+                            aria-label="Filter by match format"
+                            value={formatFilter}
+                            onChange={(e) => setFormatFilter(e.target.value)}
+                            className="filter-select"
+                        >
+                            <option value="all">All Formats</option>
+                            <option value="odi">ODI</option>
+                            <option value="t20">T20 / T20I</option>
+                            <option value="test">Test</option>
+                            <option value="other">Other</option>
+                        </select>
+                        <button
+                            type="button"
+                            onClick={() => fetchMatches(false)}
+                            className="filter-pill"
+                            disabled={loading}
+                        >
+                            {loading ? 'Refreshing...' : 'Refresh'}
+                        </button>
+                    </div>
+                )}
+                {lastUpdated && !searchTerm && (
+                    <p style={{ fontSize: '0.8rem', color: '#64748b', marginTop: '0.5rem' }}>
+                        Auto-refreshes every 30s • Last updated {lastUpdated.toLocaleTimeString()}
+                    </p>
+                )}
             </div>
 
             {/* Container: Vertical List by default */}
@@ -166,18 +272,93 @@ export default function LiveScore() {
                 {/* DEBUG: Remove in production */}
                 {/* <div style={{position: 'absolute', top: 0, left: 0, background: 'red', color: 'white'}}>Matches: {matches.length}</div> */}
 
+                {searchTerm && (searchMeta.teams.length > 0 || searchMeta.tournaments.length > 0 || searchMeta.players.length > 0) && (
+                    <div style={{ maxWidth: '1000px', margin: '0 auto 20px auto', padding: '0 5%', display: 'flex', flexWrap: 'wrap', gap: '8px', justifyContent: 'center' }}>
+                        {searchMeta.teams.map(t => (
+                            <button
+                                key={`team-${t.slug}`}
+                                type="button"
+                                onClick={() => navigate(`/teams/${encodeURIComponent(t.slug)}`, { state: { team: { teamName: t.name } } })}
+                                style={{ padding: '6px 12px', borderRadius: '999px', border: '1px solid #cbd5e1', background: '#fff', cursor: 'pointer', fontSize: '0.85rem' }}
+                            >
+                                Team: {t.name}
+                            </button>
+                        ))}
+                        {searchMeta.tournaments.map(tr => (
+                            <span
+                                key={`tourn-${tr.slug}`}
+                                style={{ padding: '6px 12px', borderRadius: '999px', border: '1px solid #e2e8f0', background: '#f8fafc', fontSize: '0.85rem' }}
+                            >
+                                Tournament: {tr.name}
+                            </span>
+                        ))}
+                        {searchMeta.players.map(pl => (
+                            <button
+                                key={`player-${pl.id}`}
+                                type="button"
+                                onClick={() => navigate(`/players/${pl.id}?name=${encodeURIComponent(pl.name)}`)}
+                                style={{ padding: '6px 12px', borderRadius: '999px', border: '1px solid #cbd5e1', background: '#fff', cursor: 'pointer', fontSize: '0.85rem' }}
+                            >
+                                Player: {pl.name}
+                            </button>
+                        ))}
+                    </div>
+                )}
+
                 {loading && <Loader message="Loading matches..." />}
 
-                {!loading && matches.length === 0 && (
+                {!loading && error && matches.length === 0 && (
                     <div className="no-results" style={{ width: '100%', textAlign: 'center' }}>
                         <div className="empty-state">
-                            <p>No matches found.</p>
-                            <small>Try a different search term.</small>
+                            <p>{error}</p>
+                            <button
+                                type="button"
+                                onClick={() => fetchMatches(false)}
+                                style={{ marginTop: '10px', padding: '8px 16px', borderRadius: '8px', border: '1px solid #cbd5e1', cursor: 'pointer' }}
+                            >
+                                Retry
+                            </button>
                         </div>
                     </div>
                 )}
 
-                {!loading && matches.map(match => {
+                {!loading && !error && matches.length === 0 && (
+                    <div className="no-results" style={{ width: '100%', textAlign: 'center' }}>
+                        <div className="empty-state">
+                            {searchTerm ? (
+                                <>
+                                    <p>No matches found for &ldquo;{searchTerm}&rdquo;.</p>
+                                    <button type="button" className="filter-pill" onClick={() => setSearchTerm('')}>
+                                        Clear Search
+                                    </button>
+                                </>
+                            ) : activeTab === 'live' ? (
+                                <>
+                                    <p>No live matches in progress right now.</p>
+                                    <button type="button" className="filter-pill" onClick={() => setActiveTab('all')}>
+                                        View All Matches
+                                    </button>
+                                </>
+                            ) : (
+                                <>
+                                    <p>No matches available right now.</p>
+                                    <button type="button" className="filter-pill" onClick={() => fetchMatches(false)}>
+                                        Refresh
+                                    </button>
+                                </>
+                            )}
+                        </div>
+                    </div>
+                )}
+
+                {!loading && matches.filter(match => {
+                    if (formatFilter === 'all') return true;
+                    const fmt = (match.matchInfo?.matchFormat || match.matchFormat || match.format || '').toLowerCase();
+                    if (formatFilter === 'odi') return fmt.includes('odi') || fmt.includes('one day');
+                    if (formatFilter === 't20') return fmt.includes('t20') || fmt.includes('twenty20');
+                    if (formatFilter === 'test') return fmt.includes('test');
+                    return !fmt.includes('odi') && !fmt.includes('t20') && !fmt.includes('test');
+                }).map(match => {
                     // Normalize data for the Home-style card
                     const mInfo = match.matchInfo || match;
                     const id = mInfo.matchId || mInfo.id || match._id;
@@ -195,86 +376,18 @@ export default function LiveScore() {
                     const t1Score = match.team1?.runs ? `${match.team1.runs}/${match.team1.wickets}` : (match.team1?.score || '');
                     const t2Score = match.team2?.runs ? `${match.team2.runs}/${match.team2.wickets}` : (match.team2?.score || '');
 
-                    // Fallback local and external flags for standard teams
-                    const TEAM_LOGOS = {
-                        // IPL Teams
-                        'csk': '/images/flags/csk.png',
-                        'rcb': '/images/flags/rcb.png',
-                        'mi': '/images/flags/mi.png',
-                        'kkr': '/images/flags/kkr.png',
-                        'srh': '/images/flags/srh.png',
-                        'dc': '/images/flags/dc.png',
-                        'pbks': '/images/flags/pbks.png',
-                        'rr': '/images/flags/rr.png',
-                        'lsg': '/images/flags/lsg.png',
-                        'gt': '/images/flags/gt.png',
-                        // Countries
-                        'ind': 'https://flagcdn.com/w80/in.png',
-                        'aus': 'https://flagcdn.com/w80/au.png',
-                        'eng': 'https://flagcdn.com/w80/gb-eng.png',
-                        'pak': 'https://flagcdn.com/w80/pk.png',
-                        'nz': 'https://flagcdn.com/w80/nz.png',
-                        'sa': 'https://flagcdn.com/w80/za.png',
-                        'sl': 'https://flagcdn.com/w80/lk.png',
-                        'ban': 'https://flagcdn.com/w80/bd.png',
-                        'afg': 'https://flagcdn.com/w80/af.png',
-                        'ire': 'https://flagcdn.com/w80/ie.png',
-                        'zim': 'https://flagcdn.com/w80/zw.png',
-                        'neth': 'https://flagcdn.com/w80/nl.png',
-                        'sco': 'https://flagcdn.com/w80/gb-sct.png',
-                        'nep': 'https://flagcdn.com/w80/np.png',
-                        'uae': 'https://flagcdn.com/w80/ae.png',
-                        'usa': 'https://flagcdn.com/w80/us.png',
-                        'can': 'https://flagcdn.com/w80/ca.png',
-                        'png': 'https://flagcdn.com/w80/pg.png'
-                    };
+                    const t1Img = getTeamFlagUrl(mInfo.team1, t1Data.name || t1Data.teamName || t1Name);
+                    const t2Img = getTeamFlagUrl(mInfo.team2, t2Data.name || t2Data.teamName || t2Name);
 
-                    const getFlag = (teamObj, teamName) => {
-                        // 1. Format the team identifier
-                        let short = (teamObj?.shortName || teamObj?.teamSName || '').toLowerCase().trim();
-
-                        // 2. Safely map full names to abbreviations just in case (e.g. "India" to "ind")
-                        if (!short && teamName) {
-                            const nameLower = teamName.toLowerCase().trim();
-                            const nameMap = {
-                                'india': 'ind', 'australia': 'aus', 'england': 'eng',
-                                'pakistan': 'pak', 'new zealand': 'nz', 'south africa': 'sa',
-                                'sri lanka': 'sl', 'bangladesh': 'ban', 'afghanistan': 'afg',
-                                'ireland': 'ire', 'zimbabwe': 'zim', 'netherlands': 'neth',
-                                'scotland': 'sco', 'nepal': 'nep', 'uae': 'uae', 'united arab emirates': 'uae',
-                                'usa': 'usa', 'united states': 'usa', 'canada': 'can',
-                                'papua new guinea': 'png', 'west indies': 'wi',
-
-                                'chennai super kings': 'csk', 'royal challengers bangalore': 'rcb', 'royal challengers bengaluru': 'rcb',
-                                'mumbai indians': 'mi', 'kolkata knight riders': 'kkr', 'sunrisers hyderabad': 'srh',
-                                'delhi capitals': 'dc', 'punjab kings': 'pbks', 'rajasthan royals': 'rr',
-                                'lucknow super giants': 'lsg', 'gujarat titans': 'gt'
-                            };
-                            short = nameMap[nameLower] || nameLower.substring(0, 3);
-                        }
-
-                        // 3. PRIORITY 1: If we have a local HD flag we must use it first to avoid 404 bugs!
-                        if (short && TEAM_LOGOS[short]) return TEAM_LOGOS[short];
-
-                        // 4. PRIORITY 2: If we don't have a local flag, use Cricbuzz Image ID from Live Sync
-                        if (teamObj?.imageId) return `https://static.cricbuzz.com/a/img/v1/i1/c${teamObj.imageId}/i.jpg`;
-
-                        // 5. Fallback to any provided generic image, or null (which creates the initials box)
-                        return teamObj?.image || null;
-                    };
-
-                    const t1Img = getFlag(mInfo.team1, t1Name);
-                    const t2Img = getFlag(mInfo.team2, t2Name);
-
-                    const getInitials = (name) => {
-                        if (!name || typeof name !== 'string') return "UNK";
-                        return name.substring(0, 3).toUpperCase();
-                    }
+                    const isLiveMatch = (mInfo.sportscoreStatus === 'live') || (mInfo.state || '').toLowerCase().includes('progress');
 
                     return (
                         <div key={id} className="scorecard vertical-card" onClick={() => handleCardClick(id)} style={{ cursor: 'pointer', flexShrink: 0 }}>
                             <div className="card-header">
                                 <span className="match-desc">
+                                    {isLiveMatch && (
+                                        <span style={{ color: '#dc2626', fontWeight: 700, marginRight: '6px' }}>● LIVE</span>
+                                    )}
                                     {desc} • {series.length > 20 ? series.substring(0, 20) + '...' : series}
                                 </span>
                                 <span className="format-badge">{format}</span>
@@ -290,16 +403,16 @@ export default function LiveScore() {
                                                 alt={t1Name}
                                                 className="team-flag-small"
                                                 referrerPolicy="no-referrer"
-                                                onError={(e) => { e.target.onerror = null; e.target.src = `https://placehold.co/48x32/1e293b/ffffff?text=${getInitials(t1Name)}`; }}
+                                                onError={(e) => { e.target.onerror = null; e.target.src = `https://placehold.co/48x32/1e293b/ffffff?text=${getTeamInitials(t1Name)}`; }}
                                             />
                                         ) : (
                                             <div style={{ width: 28, height: 18, background: '#1e293b', color: 'white', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: '10px', fontWeight: 'bold', borderRadius: '3px' }}>
-                                                {getInitials(t1Name)}
+                                                {getTeamInitials(t1Name)}
                                             </div>
                                         )}
                                         <span className="team-shortname">{t1Name}</span>
                                     </div>
-                                    <div className="team-score-display">{t1Score}</div>
+                                    <div className="team-score-display">{t1Score || '-'}</div>
                                 </div>
 
                                 {/* Team 2 */}
@@ -309,18 +422,20 @@ export default function LiveScore() {
                                             <img
                                                 src={t2Img}
                                                 alt={t2Name}
+                                                width="28"
+                                                height="18"
                                                 className="team-flag-small"
                                                 referrerPolicy="no-referrer"
-                                                onError={(e) => { e.target.onerror = null; e.target.src = `https://placehold.co/48x32/1e293b/ffffff?text=${getInitials(t2Name)}`; }}
+                                                onError={(e) => { e.target.onerror = null; e.target.src = `https://placehold.co/48x32/1e293b/ffffff?text=${getTeamInitials(t2Name)}`; }}
                                             />
                                         ) : (
                                             <div style={{ width: 28, height: 18, background: '#1e293b', color: 'white', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: '10px', fontWeight: 'bold', borderRadius: '3px' }}>
-                                                {getInitials(t2Name)}
+                                                {getTeamInitials(t2Name)}
                                             </div>
                                         )}
                                         <span className="team-shortname">{t2Name}</span>
                                     </div>
-                                    <div className="team-score-display">{t2Score}</div>
+                                    <div className="team-score-display">{t2Score || '-'}</div>
                                 </div>
 
                                 <div className="match-status-highlight">
@@ -329,12 +444,20 @@ export default function LiveScore() {
                             </div>
 
                             <div className="card-footer-bar">
-                                <span className="footer-link">POINTS TABLE</span>
-                                <span className="footer-link" onClick={(e) => { e.stopPropagation(); handleCardClick(id); }} style={{ cursor: 'pointer' }}>DETAILS</span>
+                                <button
+                                    type="button"
+                                    className="footer-link-btn"
+                                    onClick={(e) => { e.stopPropagation(); handleCardClick(id); }}
+                                >
+                                    View Scorecard
+                                </button>
                             </div>
                         </div>
                     );
                 })}
+            </div>
+            <div style={{ maxWidth: '1000px', margin: '0 auto', padding: '0 5% 2rem 5%' }}>
+                <SportScoreAttribution />
             </div>
         </div>
     );

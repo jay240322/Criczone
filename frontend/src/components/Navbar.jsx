@@ -7,6 +7,7 @@ import './Navbar.css';
 
 export default function Navbar() {
   const [isMoreOpen, setIsMoreOpen] = useState(false);
+  const [isTeamsOpen, setIsTeamsOpen] = useState(false);
   const [isScrolled, setIsScrolled] = useState(false);
   const [photoURL, setPhotoURL] = useState('');
   const location = useLocation();
@@ -14,12 +15,22 @@ export default function Navbar() {
 
   useEffect(() => {
     const handleScroll = () => {
-      // Toggle scrolled state when scrolled down more than 50px
-      setIsScrolled(window.scrollY > 50);
+      setIsScrolled(window.scrollY > 24);
+    };
+
+    const handleKeyDown = (e) => {
+      if (e.key === 'Escape') {
+        setIsTeamsOpen(false);
+        setIsMoreOpen(false);
+      }
     };
 
     window.addEventListener('scroll', handleScroll);
-    return () => window.removeEventListener('scroll', handleScroll);
+    window.addEventListener('keydown', handleKeyDown);
+    return () => {
+      window.removeEventListener('scroll', handleScroll);
+      window.removeEventListener('keydown', handleKeyDown);
+    };
   }, []);
 
   useEffect(() => {
@@ -42,82 +53,114 @@ export default function Navbar() {
     return () => unsubscribe();
   }, []);
 
-  const toggleMore = () => {
-    setIsMoreOpen(!isMoreOpen);
-  };
-
-  const closeMore = () => {
-    setIsMoreOpen(false);
-  };
+  const toggleMore = () => setIsMoreOpen((prev) => !prev);
+  const closeMore = () => setIsMoreOpen(false);
 
   return (
     <>
-      <nav className={`navbar ${isScrolled ? 'scrolled' : ''}`}>
+      <nav className={`navbar ${isScrolled ? 'scrolled' : ''}`} aria-label="Main navigation">
         <div className="navbar-left">
-          <Link to="/home" className="navbar-logo" style={{ textDecoration: 'none', color: 'inherit' }}>CricZone</Link>
+          <Link to="/home" className="navbar-logo">CricZone</Link>
         </div>
         <div className="navbar-right">
           <ul className="navbar-links">
-            <li><Link to="/livescore">Live Score</Link></li>
-            <li><Link to="/schedule">Schedule</Link></li>
-            <li><Link to="/news">News</Link></li>
-            <li><Link to="/topics">Topics</Link></li>
-            <li><Link to="/teams">Teams</Link></li>
-            <li><Link to="/videos">Videos</Link></li>
-            <li><Link to="/rankings">Rankings</Link></li>
+            <li><Link to="/livescore" className={location.pathname === '/livescore' ? 'is-active' : ''}>Live Score</Link></li>
+            <li><Link to="/schedule" className={location.pathname === '/schedule' ? 'is-active' : ''}>Schedule</Link></li>
+            <li><Link to="/news" className={location.pathname === '/news' ? 'is-active' : ''}>News</Link></li>
+            <li><Link to="/topics" className={location.pathname === '/topics' ? 'is-active' : ''}>Topics</Link></li>
+            <li
+              className="navbar-dropdown"
+              onMouseEnter={() => setIsTeamsOpen(true)}
+              onMouseLeave={() => setIsTeamsOpen(false)}
+            >
+              <button
+                type="button"
+                className="navbar-dropdown-trigger"
+                onClick={() => setIsTeamsOpen((prev) => !prev)}
+                aria-expanded={isTeamsOpen}
+                aria-haspopup="true"
+              >
+                Teams <span className="dropdown-caret" aria-hidden="true">▾</span>
+              </button>
+              {isTeamsOpen && (
+                <div className="navbar-dropdown-menu" role="menu">
+                  <Link to="/teams?gender=male" role="menuitem" onClick={() => setIsTeamsOpen(false)}>Male</Link>
+                  <Link to="/teams?gender=female" role="menuitem" onClick={() => setIsTeamsOpen(false)}>Female</Link>
+                </div>
+              )}
+            </li>
+            <li><Link to="/videos" className={location.pathname === '/videos' ? 'is-active' : ''}>Videos</Link></li>
+            <li><Link to="/rankings" className={location.pathname === '/rankings' ? 'is-active' : ''}>Rankings</Link></li>
           </ul>
-          <div className="profile-icon" onClick={() => navigate('/dashboard')} style={{ cursor: 'pointer', overflow: 'hidden' }}>
+          <button
+            type="button"
+            className="profile-icon"
+            onClick={() => navigate('/dashboard')}
+            aria-label="Open user dashboard"
+          >
             {photoURL ? (
-              <img src={photoURL} alt="Profile" style={{ width: '100%', height: '100%', objectFit: 'cover', borderRadius: '50%' }} />
+              <img src={photoURL} alt="Profile" width="40" height="40" className="profile-avatar-img" />
             ) : (
               <svg
                 xmlns="http://www.w3.org/2000/svg"
                 viewBox="0 0 24 24"
                 fill="currentColor"
                 className="icon"
+                aria-hidden="true"
               >
                 <path fillRule="evenodd" d="M7.5 6a4.5 4.5 0 119 0 4.5 4.5 0 01-9 0zM3.751 20.105a8.25 8.25 0 0116.498 0 .75.75 0 01-.437.695A18.683 18.683 0 0112 22.5c-2.786 0-5.433-.608-7.812-1.7a.75.75 0 01-.437-.695z" clipRule="evenodd" />
               </svg>
             )}
-          </div>
+          </button>
         </div>
       </nav>
 
-      {/* Overlay to close dropdown when clicking outside */}
       {isMoreOpen && <div className="more-dropdown-overlay" onClick={closeMore}></div>}
 
-      {/* Mobile Bottom Navbar */}
-      <div className="bottom-navbar">
+      <div className="bottom-navbar" role="navigation" aria-label="Mobile navigation">
         <Link to="/livescore" className={`bottom-nav-item ${location.pathname === '/livescore' ? 'active' : ''}`} onClick={closeMore}>
-          <span className="bottom-nav-icon">🏏</span>
+          <svg className="bottom-nav-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true">
+            <circle cx="12" cy="12" r="9" />
+            <path d="M8 12h8M12 8v8" />
+          </svg>
           <span className="bottom-nav-text">Matches</span>
         </Link>
         <Link to="/news" className={`bottom-nav-item ${location.pathname === '/news' ? 'active' : ''}`} onClick={closeMore}>
-          <span className="bottom-nav-icon">📰</span>
+          <svg className="bottom-nav-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true">
+            <rect x="4" y="5" width="16" height="14" rx="2" />
+            <path d="M8 9h8M8 13h5" />
+          </svg>
           <span className="bottom-nav-text">News</span>
         </Link>
         <Link to="/videos" className={`bottom-nav-item ${location.pathname === '/videos' ? 'active' : ''}`} onClick={closeMore}>
-          <span className="bottom-nav-icon">📺</span>
+          <svg className="bottom-nav-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true">
+            <rect x="3" y="5" width="18" height="14" rx="2" />
+            <polygon points="10,9 15,12 10,15" fill="currentColor" stroke="none" />
+          </svg>
           <span className="bottom-nav-text">Videos</span>
         </Link>
-
-        <div className="bottom-nav-item more-btn-wrapper">
-          <div className="more-btn-toggle" onClick={toggleMore} style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', width: '100%' }}>
-            <span className="bottom-nav-icon">☰</span>
-            <span className="bottom-nav-text">More</span>
-          </div>
-        </div>
+        <button
+          type="button"
+          className={`bottom-nav-item more-btn-toggle ${isMoreOpen ? 'active' : ''}`}
+          onClick={toggleMore}
+          aria-expanded={isMoreOpen}
+        >
+          <svg className="bottom-nav-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true">
+            <path d="M4 7h16M4 12h16M4 17h16" />
+          </svg>
+          <span className="bottom-nav-text">More</span>
+        </button>
       </div>
 
-      {/* Fixed More Dropdown (moved outside bottom-navbar to prevent stacking context clipping) */}
       {isMoreOpen && (
-        <div className="mobile-fixed-dropdown" onClick={(e) => e.stopPropagation()}>
-          <div className="more-dropdown-item" onClick={() => { navigate('/topics'); closeMore(); }}>Topics</div>
-          <div className="more-dropdown-item" onClick={() => { navigate('/teams'); closeMore(); }}>Teams</div>
-          <div className="more-dropdown-item" onClick={() => { navigate('/rankings'); closeMore(); }}>Rankings</div>
-          <div className="more-dropdown-item" onClick={() => { navigate('/schedule'); closeMore(); }}>Schedule</div>
+        <div className="mobile-fixed-dropdown" role="menu" onClick={(e) => e.stopPropagation()}>
+          <Link to="/topics" className="more-dropdown-item" role="menuitem" onClick={closeMore}>Topics</Link>
+          <Link to="/teams?gender=male" className="more-dropdown-item" role="menuitem" onClick={closeMore}>Teams (Male)</Link>
+          <Link to="/teams?gender=female" className="more-dropdown-item" role="menuitem" onClick={closeMore}>Teams (Female)</Link>
+          <Link to="/rankings" className="more-dropdown-item" role="menuitem" onClick={closeMore}>Rankings</Link>
+          <Link to="/schedule" className="more-dropdown-item" role="menuitem" onClick={closeMore}>Schedule</Link>
         </div>
       )}
     </>
   );
-};
+}

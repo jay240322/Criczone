@@ -1,12 +1,6 @@
-// const BASE = 'https://cricbuzz-cricket2.p.rapidapi.com';
-const BASE = process.env.REACT_APP_RAPIDAPI_BASE_URL;
-
-const RAPIDAPI_KEY = process.env.REACT_APP_RAPIDAPI_KEY;
-const RAPIDAPI_HOST = process.env.REACT_APP_RAPIDAPI_HOST;
-const headers = {
-    'x-rapidapi-key': RAPIDAPI_KEY,
-    'x-rapidapi-host': RAPIDAPI_HOST,
-};
+// All external cricket API calls are proxied through the Node.js/Express backend.
+// No API keys or external API hosts are exposed in the React frontend.
+const LOCAL_BASE = process.env.REACT_APP_BACKEND_URL || 'http://localhost:5000/api';
 
 
 export const searchScores = async (query) => {
@@ -46,43 +40,9 @@ export async function getScheduleByType(type = 'international', params = {}) {
     }
 }
 
-async function safeGet(path, opts = {}) {
-    try {
-        const url = new URL(path.startsWith('/') ? path.slice(1) : path, BASE + '/');
-
-        if (opts.params) {
-            Object.keys(opts.params).forEach(key =>
-                url.searchParams.append(key, opts.params[key])
-            );
-        }
-
-        const resp = await fetch(url.toString(), {
-            method: 'GET',
-            headers: headers,
-        });
-
-        console.log('[cricApi] GET', path, 'status', resp.status);
-
-        if (!resp.ok) {
-            const errorBody = await resp.text();
-            throw new Error(`API Error: ${resp.status} ${resp.statusText} - ${errorBody}`);
-        }
-
-        const data = await resp.json();
-        // Return structure matching previous axios implementation
-        return { data, rawResponse: resp };
-    } catch (err) {
-        console.error('[cricApi] GET error', path, err.message);
-        // Append URL to error for visibility
-        err.message = `${err.message} (URL: ${BASE}/${path})`;
-        throw err;
-    }
-}
-
 // News
 export async function getNews() {
-    const { data, rawResponse } = await safeGet('news/v1/index');
-    return { data, rawResponse };
+    return getHybridNews();
 }
 
 export async function getNewsByTopic(topicId = 349) {
@@ -119,46 +79,39 @@ export async function getLocalTopicNews(topicId) {
 }
 
 
-// Match center / scorecards
-/**
- * @deprecated Use getHybridMatches instead. This function relies on the old RapidAPI client which is deprecated.
- */
+// Match center / scorecards (proxied through Express backend)
 export async function getLiveMatches() {
-    console.warn("getLiveMatches is deprecated. Use getHybridMatches.");
-    const { data, rawResponse } = await safeGet('matches/v1/live');
-    return { data, rawResponse };
+    return getHybridMatches('live');
 }
 
 export async function getMatchCenter(matchId) {
     if (!matchId) throw new Error('matchId required');
-    const { data, rawResponse } = await safeGet(`mcenter/v1/${matchId}`);
-    return { data, rawResponse };
+    const data = await localReq(`scores/${encodeURIComponent(matchId)}`);
+    if (!data) throw new Error('Match not found');
+    return { data };
 }
+
 export async function getScard(matchId) {
     if (!matchId) throw new Error('matchId required');
-    const { data, rawResponse } = await safeGet(`mcenter/v1/${matchId}/scard`);
-    return { data, rawResponse };
+    const data = await localReq(`scores/${encodeURIComponent(matchId)}`);
+    if (!data) throw new Error('Scorecard not found');
+    return { data };
 }
 
-
-// Team and misc
+// Team and misc (proxied through Express backend + SportScore)
 export async function getTeamForMatch(matchId, teamId) {
     if (!matchId || !teamId) throw new Error('matchId and teamId required');
-    const { data, rawResponse } = await safeGet(`mcenter/v1/${matchId}/team/${teamId}`);
-    return { data, rawResponse };
+    const players = await localReq(`teams/${encodeURIComponent(teamId)}/players`);
+    return { data: { team: { player: players || [] } } };
 }
+
 export async function getInternationalTeams() {
     try {
-        console.log("Fetching international teams (Hybrid)...");
-        // Proxy request directly without using synthesized local team names
         const proxyData = await localReq('teams/sync');
         if (proxyData && proxyData.data && proxyData.data.list) {
             return { data: proxyData.data, source: 'backend-proxy' };
         }
-
-        // Fallback to External API
-        const { data, rawResponse } = await safeGet('teams/v1/international');
-        return { data, rawResponse, source: 'external' };
+        return { data: { list: [] }, source: 'backend-proxy' };
     } catch (err) {
         console.error("Error in getInternationalTeams:", err);
         return { data: { list: [] }, source: 'error' };
@@ -166,111 +119,110 @@ export async function getInternationalTeams() {
 }
 
 export async function getLeagueSeries() {
-    const { data, rawResponse } = await safeGet('series/v1/league');
-    return { data, rawResponse };
+    const ssResp = await getSportScoreMatches('all');
+    return { data: { matches: ssResp?.matches || [] } };
 }
 
 export async function getSeriesSquads(seriesId) {
     if (!seriesId) throw new Error('seriesId required');
-    const { data, rawResponse } = await safeGet(`series/v1/${seriesId}/squads`);
-    return { data, rawResponse };
-}
-export async function getTeamStats(teamId, statsType = 'mostRuns') {
-    if (!teamId) return { data: { stats: [] }, source: 'fallback' };
-    try {
-        const { data, rawResponse } = await safeGet(`stats/v1/team/${teamId}`, { params: { statsType } });
-        return { data, rawResponse };
-    } catch (err) {
-        console.warn(`RapidAPI getTeamStats failed for team ${teamId}, using local mock data.`, err);
-        return {
-            data: {
-                stats: [
-                    { name: "Player One", value: "450" },
-                    { name: "Player Two", value: "320" }
-                ]
-            }
-        };
-    }
+    return { data: { squads: [] } };
 }
 
-// Team Details Endpoints
+export async function getSportScoreTeam(slugOrName) {
+    if (!slugOrName) throw new Error('team slug or name required');
+    const res = await fetch(`${LOCAL_BASE}/sportscore/team/${encodeURIComponent(slugOrName)}`);
+    if (!res.ok) {
+        const errBody = await res.json().catch(() => ({}));
+        throw new Error(errBody.message || `SportScore Team Error: ${res.status}`);
+    }
+    return await res.json();
+}
+
+export async function searchSportScore(query) {
+    if (!query) return { matches: [], teams: [], tournaments: [], players: [] };
+    const res = await fetch(`${LOCAL_BASE}/sportscore/search?q=${encodeURIComponent(query)}`);
+    if (!res.ok) {
+        const errBody = await res.json().catch(() => ({}));
+        throw new Error(errBody.message || `SportScore Search Error: ${res.status}`);
+    }
+    return await res.json();
+}
+
+export async function getTeamStats(teamId) {
+    if (!teamId) return { data: { stats: [] }, source: 'none' };
+    return { data: { stats: [] }, source: 'sportscore' };
+}
+
+function groupSportScoreMatchesByDate(matches = [], groupTitle = 'Matches') {
+    if (!Array.isArray(matches) || matches.length === 0) return [];
+    const grouped = new Map();
+    matches.forEach(m => {
+        const d = new Date(m.startDate || 0);
+        const label = isNaN(d.getTime())
+            ? groupTitle
+            : d.toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric', year: 'numeric' });
+        if (!grouped.has(label)) grouped.set(label, []);
+        grouped.get(label).push({
+            matchId: m.matchId,
+            seriesName: m.seriesName,
+            matchDesc: m.matchFormat,
+            state: m.state,
+            status: m.status,
+            team1: { teamName: m.team1?.name, shortName: m.team1?.shortName, logo: m.team1?.logo, score: m.team1?.score || '' },
+            team2: { teamName: m.team2?.name, shortName: m.team2?.shortName, logo: m.team2?.logo, score: m.team2?.score || '' },
+            venueInfo: { ground: m.seriesName, city: m.venue || 'International' }
+        });
+    });
+    return Array.from(grouped.entries()).map(([key, match]) => ({
+        matchDetailsMap: { key, match }
+    }));
+}
+
+function filterMatchesByTeamGender(matches = [], teamId = '') {
+    const wantsWomen = /\bwomen\b/i.test(String(teamId));
+    return matches.filter((m) => {
+        const t1 = (m.team1?.name || '').toLowerCase();
+        const t2 = (m.team2?.name || '').toLowerCase();
+        const series = (m.seriesName || '').toLowerCase();
+        const isWomenMatch = /\b(women|wpl|wbbl)\b/i.test(`${t1} ${t2} ${series}`);
+        return wantsWomen ? isWomenMatch : !isWomenMatch;
+    });
+}
+
+// Team Details Endpoints via SportScore Backend
 export async function getTeamSchedule(teamId) {
     try {
-        const { data, rawResponse } = await safeGet(`teams/v1/${teamId}/schedule`);
-        return { data, rawResponse };
-    } catch (err) {
-        console.warn(`RapidAPI getTeamSchedule failed for team ${teamId}, using local mock data.`, err);
+        const ssTeam = await getSportScoreTeam(teamId);
+        const filtered = filterMatchesByTeamGender(ssTeam.upcoming || [], teamId);
         return {
             data: {
-                teamMatchesData: [
-                    {
-                        matchDetailsMap: {
-                            key: "Upcoming Matches",
-                            match: [
-                                {
-                                    matchId: "mock-1",
-                                    seriesName: "International Tour",
-                                    team1: { teamName: teamId },
-                                    team2: { teamName: "Opponent A" },
-                                    venueInfo: { ground: "Stadium One", city: "London" },
-                                    state: "Upcoming",
-                                    status: "Starts tomorrow"
-                                },
-                                {
-                                    matchId: "mock-2",
-                                    seriesName: "International Cup",
-                                    team1: { teamName: teamId },
-                                    team2: { teamName: "Opponent B" },
-                                    venueInfo: { ground: "Stadium Two", city: "Melbourne" },
-                                    state: "Upcoming",
-                                    status: "Starts in 3 days"
-                                }
-                            ]
-                        }
-                    }
-                ]
-            }
+                team: ssTeam.team,
+                teamMatchesData: groupSportScoreMatchesByDate(filtered, 'Upcoming Matches')
+            },
+            source: ssTeam.source,
+            attribution: ssTeam.attribution
         };
+    } catch (err) {
+        console.warn(`SportScore getTeamSchedule failed for team ${teamId}:`, err.message);
+        return { data: { teamMatchesData: [] }, error: err.message };
     }
 }
 
 export async function getTeamResults(teamId) {
     try {
-        const { data, rawResponse } = await safeGet(`teams/v1/${teamId}/results`);
-        return { data, rawResponse };
-    } catch (err) {
-        console.warn(`RapidAPI getTeamResults failed for team ${teamId}, using local mock data.`, err);
+        const ssTeam = await getSportScoreTeam(teamId);
+        const combined = filterMatchesByTeamGender([...(ssTeam.live || []), ...(ssTeam.results || [])], teamId);
         return {
             data: {
-                teamMatchesData: [
-                    {
-                        matchDetailsMap: {
-                            key: "Recent Matches",
-                            match: [
-                                {
-                                    matchId: "mock-r1",
-                                    seriesName: "International Tour",
-                                    team1: { teamName: teamId },
-                                    team2: { teamName: "Opponent A" },
-                                    venueInfo: { ground: "Stadium One", city: "London" },
-                                    state: "Complete",
-                                    status: `${teamId} won by 4 wickets`
-                                },
-                                {
-                                    matchId: "mock-r2",
-                                    seriesName: "International Cup",
-                                    team1: { teamName: teamId },
-                                    team2: { teamName: "Opponent B" },
-                                    venueInfo: { ground: "Stadium Two", city: "Melbourne" },
-                                    state: "Complete",
-                                    status: "Opponent B won by 20 runs"
-                                }
-                            ]
-                        }
-                    }
-                ]
-            }
+                team: ssTeam.team,
+                teamMatchesData: groupSportScoreMatchesByDate(combined, 'Recent Results')
+            },
+            source: ssTeam.source,
+            attribution: ssTeam.attribution
         };
+    } catch (err) {
+        console.warn(`SportScore getTeamResults failed for team ${teamId}:`, err.message);
+        return { data: { teamMatchesData: [] }, error: err.message };
     }
 }
 
@@ -290,10 +242,8 @@ export async function getTeamNews(teamId) {
 
 export async function getTeamPlayers(teamId) {
     try {
-        console.log(`Fetching players for team ${teamId} (Hybrid)...`);
-
         // 1. Try local DB first
-        const localPlayers = await localReq(`teams/${teamId}/players`);
+        const localPlayers = await localReq(`teams/${encodeURIComponent(teamId)}/players`);
         if (localPlayers && localPlayers.length > 0) {
             return {
                 data: { player: localPlayers },
@@ -301,20 +251,15 @@ export async function getTeamPlayers(teamId) {
             };
         }
 
-        // 2. Fallback to External API
-        const { data, rawResponse } = await safeGet(`teams/v1/${teamId}/players`);
-        return { data, rawResponse, source: 'external' };
-    } catch (err) {
-        console.warn(`RapidAPI getTeamPlayers failed for team ${teamId}, using local mock data.`, err);
+        // 2. Try SportScore team squad if provided
+        const ssTeam = await getSportScoreTeam(teamId);
         return {
-            data: {
-                player: [
-                    { id: "mock-p1", name: "Player One", role: "Batsman" },
-                    { id: "mock-p2", name: "Player Two", role: "Allrounder" },
-                    { id: "mock-p3", name: "Player Three", role: "Bowler" }
-                ]
-            }
+            data: { player: ssTeam.squad || [] },
+            source: ssTeam.source || 'sportscore'
         };
+    } catch (err) {
+        console.warn(`getTeamPlayers failed for team ${teamId}:`, err.message);
+        return { data: { player: [] }, error: err.message };
     }
 }
 
@@ -329,11 +274,12 @@ export async function getRankings(category = 'batsmen', formatType = 'test') {
     }
 }
 
-export async function searchPlayers(query) {
+export async function searchPlayers(query, gender = '') {
     if (!query) throw new Error('query required');
     try {
         console.log(`Searching globally for player: ${query}...`);
-        const response = await localReq(`players/search?query=${encodeURIComponent(query)}`);
+        const genderParam = (gender === 'male' || gender === 'female') ? `&gender=${gender}` : '';
+        const response = await localReq(`players/search?query=${encodeURIComponent(query)}${genderParam}`);
         return { data: response ? response.data : null, source: 'backend-proxy' };
     } catch (err) {
         console.error("Player Search Proxy Failed", err);
@@ -343,32 +289,33 @@ export async function searchPlayers(query) {
 
 export function getImageUrl(imageId) {
     if (!imageId) return 'https://via.placeholder.com/150?text=No+Image';
+    const str = String(imageId).trim();
+    if (str.startsWith('http://') || str.startsWith('https://')) {
+        return str;
+    }
     // Use local backend to serve cached images
     // The backend ImageController now handles fetching from remote if not found locally
-    return `${LOCAL_BASE}/images/${imageId}`;
+    return `${LOCAL_BASE}/images/${str}`;
 }
 
 export async function getPlayerStats(playerId, name = '') {
     try {
         console.log(`Fetching player ${playerId} via Backend Proxy...`);
-        // Call our own backend, which now handles the external fetch + caching
         const query = name ? `&name=${encodeURIComponent(name)}` : '';
-        const response = await localReq(`players/sync?id=${playerId}${query}`);
+        const res = await fetch(`${LOCAL_BASE}/players/sync?id=${encodeURIComponent(playerId)}${query}`);
+        const body = await res.json().catch(() => ({}));
 
-        if (!response || !response.data) {
-            throw new Error(response?.message || "Player not found locally and External API limit may be exceeded. Please try again later.");
+        if (!res.ok || !body || !body.data) {
+            throw new Error(body?.message || "Player profile details are not provided by SportScore for cricket.");
         }
-        return { data: response.data }; // Backend returns the player object wrapped in data
+        return { data: body.data };
     } catch (e) {
-        console.error("Player fetch failed", e);
+        console.warn("Player fetch unavailable:", e.message);
         throw e;
     }
 }
 
 
-
-// Local Backend Config
-const LOCAL_BASE = process.env.REACT_APP_BACKEND_URL || 'http://localhost:5000/api';
 
 // Helper for Local API calls
 async function localReq(endpoint, method = 'GET', body = null) {
@@ -376,8 +323,7 @@ async function localReq(endpoint, method = 'GET', body = null) {
         const opts = {
             method,
             headers: {
-                'Content-Type': 'application/json',
-                'x-rapidapi-key': RAPIDAPI_KEY
+                'Content-Type': 'application/json'
             }
         };
         if (body) opts.body = JSON.stringify(body);
@@ -447,22 +393,58 @@ export async function getHybridNewsDetail(id) {
 }
 
 // Hybrid Matches:
-// Fetches live scores directly from local MongoDB backend
-export async function getHybridMatches() {
+// Fetches live, upcoming, and recent scores from SportScore via backend (with MongoDB fallback)
+export async function getHybridMatches(type = 'all') {
+    try {
+        const ssResp = await getSportScoreMatches(type);
+        if (ssResp && Array.isArray(ssResp.matches)) {
+            return {
+                data: ssResp.matches,
+                source: ssResp.source || 'sportscore',
+                updated: ssResp.updated,
+                warning: ssResp.warning,
+                attribution: ssResp.attribution
+            };
+        }
+    } catch (ssErr) {
+        console.warn("SportScore backend fetch failed, falling back to MongoDB scores:", ssErr.message);
+    }
+
     try {
         const localData = await localReq('scores');
         return { data: localData || [], source: 'local-cache' };
     } catch (err) {
         console.error("Failed to fetch matches from MongoDB:", err);
-        return { data: [], source: 'local-cache' };
+        return { data: [], source: 'local-cache', error: err.message };
     }
 }
 
+export async function getSportScoreMatches(type = 'all', refresh = false) {
+    const query = `type=${encodeURIComponent(type)}${refresh ? '&refresh=true' : ''}`;
+    const res = await fetch(`${LOCAL_BASE}/sportscore/matches?${query}`);
+    if (!res.ok) {
+        const errBody = await res.json().catch(() => ({}));
+        throw new Error(errBody.message || `SportScore API Error: ${res.status}`);
+    }
+    return await res.json();
+}
+
+export async function getSportScoreMatchDetail(slugOrId) {
+    const slug = String(slugOrId).replace(/^sportscore-/, '');
+    const res = await fetch(`${LOCAL_BASE}/sportscore/match/${encodeURIComponent(slug)}`);
+    if (!res.ok) {
+        const errBody = await res.json().catch(() => ({}));
+        throw new Error(errBody.message || `SportScore Match Detail Error: ${res.status}`);
+    }
+    return await res.json();
+}
+
 // Get All Local Matches (Past/Recent History)
-export async function getAllLocalMatches() {
+export async function getAllLocalMatches(source = '') {
     try {
         console.log("Fetching all local matches...");
-        const localData = await localReq('scores');
+        const query = source ? `?source=${encodeURIComponent(source)}` : '';
+        const localData = await localReq(`scores${query}`);
         return localData || [];
     } catch (err) {
         console.error("Failed to fetch local matches", err);
@@ -564,6 +546,51 @@ export async function searchAdminMatches(query) {
     return await localReq(`scores/search?query=${encodeURIComponent(query)}`);
 }
 
+// ---------------------- ADMIN / VIDEO MANAGEMENT ----------------------
+export async function getAdminVideos({ category = 'all', status = 'all', page = 1, limit = 30 } = {}, adminPassword = '') {
+    const params = new URLSearchParams({ category, status, page: String(page), limit: String(limit) });
+    const res = await fetch(`${LOCAL_BASE}/videos/admin/list?${params.toString()}`, {
+        headers: {
+            'x-admin-password': adminPassword
+        }
+    });
+    if (!res.ok) {
+        const body = await res.json().catch(() => ({}));
+        throw new Error(body.message || `Failed to load admin videos (${res.status})`);
+    }
+    return await res.json();
+}
+
+export async function updateAdminVideo(videoId, updates, adminPassword = '') {
+    const res = await fetch(`${LOCAL_BASE}/videos/admin/${encodeURIComponent(videoId)}`, {
+        method: 'PATCH',
+        headers: {
+            'Content-Type': 'application/json',
+            'x-admin-password': adminPassword
+        },
+        body: JSON.stringify(updates)
+    });
+    if (!res.ok) {
+        const body = await res.json().catch(() => ({}));
+        throw new Error(body.message || `Failed to update video (${res.status})`);
+    }
+    return await res.json();
+}
+
+export async function syncAdminVideos(adminPassword = '') {
+    const res = await fetch(`${LOCAL_BASE}/videos/admin/sync`, {
+        method: 'POST',
+        headers: {
+            'x-admin-password': adminPassword
+        }
+    });
+    if (!res.ok) {
+        const body = await res.json().catch(() => ({}));
+        throw new Error(body.message || `Video sync failed (${res.status})`);
+    }
+    return await res.json();
+}
+
 const cricapi = {
     getMatchCenter,
     getScard,
@@ -574,17 +601,31 @@ const cricapi = {
     // New exports
     getHybridNews,
     getHybridMatches,
+    getSportScoreMatches,
+    getSportScoreMatchDetail,
+    getSportScoreTeam,
+    searchSportScore,
     getHybridNewsDetail,
     searchScores,
     getAllLocalMatches,
-    getVideos: async (query) => {
-        try {
-            const q = query ? `?q=${encodeURIComponent(query)}` : '';
-            return await localReq(`videos${q}`);
-        } catch (e) {
-            console.error("Video fetch failed", e);
-            return [];
+    getVideos: async ({ category = 'all', page = 1, limit = 12, q = '' } = {}) => {
+        const params = new URLSearchParams({
+            category,
+            page: String(page),
+            limit: String(limit)
+        });
+        if (q) params.set('q', q);
+        const res = await fetch(`${LOCAL_BASE}/videos?${params.toString()}`);
+        if (!res.ok) {
+            const body = await res.json().catch(() => ({}));
+            throw new Error(body.message || `Failed to fetch videos (${res.status})`);
         }
+        return await res.json();
+    },
+    getVideoById: async (videoId) => {
+        const res = await fetch(`${LOCAL_BASE}/videos/${encodeURIComponent(videoId)}`);
+        if (!res.ok) throw new Error('Video not found');
+        return await res.json();
     },
     importVideosRSS: async (channelId, category) => {
         return await localReq('videos/import/rss', 'POST', { channelId, category });

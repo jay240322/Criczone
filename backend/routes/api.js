@@ -8,6 +8,9 @@ const Video = require('../models/Video');
 const User = require('../models/User');
 const Player = require('../models/Player');
 const Favorite = require('../models/Favorite');
+const sportscoreService = require('../services/sportscoreService');
+const liveScorecardService = require('../services/liveScorecardService');
+const videoController = require('../controllers/videoController');
 
 const getApiKey = (req) => req.headers['x-rapidapi-key'] || process.env.RAPIDAPI_KEY;
 
@@ -35,49 +38,190 @@ router.get('/news', async (req, res) => {
     }
 });
 
+async function fetchGuardianCricketNews() {
+    const rssUrl = 'https://www.theguardian.com/sport/cricket/rss';
+    const resp = await fetch(rssUrl, { headers: { 'User-Agent': 'CricZone/1.0' } });
+    if (!resp.ok) throw new Error(`Guardian RSS HTTP ${resp.status}`);
+    const xml = await resp.text();
+    const itemRegex = /<item>([\s\S]*?)<\/item>/g;
+    const decodeXml = (str = '') => str
+        .replace(/<!\[CDATA\[([\s\S]*?)\]\]>/g, '$1')
+        .replace(/&amp;/g, '&')
+        .replace(/&lt;/g, '<')
+        .replace(/&gt;/g, '>')
+        .replace(/&quot;/g, '"')
+        .replace(/&#39;/g, "'")
+        .trim();
+
+    const stories = [];
+    let match;
+    while ((match = itemRegex.exec(xml)) !== null && stories.length < 20) {
+        const block = match[1];
+        const title = decodeXml((/<title>([\s\S]*?)<\/title>/.exec(block) || [])[1] || '');
+        const rawDesc = decodeXml((/<description>([\s\S]*?)<\/description>/.exec(block) || [])[1] || '');
+        const desc = rawDesc.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim();
+        const link = decodeXml((/<link>([\s\S]*?)<\/link>/.exec(block) || [])[1] || '');
+        const guid = decodeXml((/<guid[^>]*>([\s\S]*?)<\/guid>/.exec(block) || [])[1] || '');
+        const pubDate = decodeXml((/<pubDate>([\s\S]*?)<\/pubDate>/.exec(block) || [])[1] || '');
+
+        // Pick the widest media:content image URL
+        const mediaMatches = [...block.matchAll(/<media:content[^>]*url="([^"]+)"[^>]*?(?:width="(\d+)")?/g)];
+        let imageUrl = null;
+        let maxWidth = -1;
+        for (const mm of mediaMatches) {
+            const w = parseInt(mm[2] || '0', 10);
+            if (w >= maxWidth) {
+                maxWidth = w;
+                imageUrl = decodeXml(mm[1]);
+            }
+        }
+
+        const crypto = require('crypto');
+        const slugId = `gu-${crypto.createHash('sha1').update(guid || link || title).digest('hex').slice(0, 16)}`;
+        const pubMs = pubDate ? String(new Date(pubDate).getTime() || Date.now()) : String(Date.now());
+
+        const isCricketItem = /cricket|ashes|odi|t20|ipl|bbl|psl|wpl|wicket|innings|batting|bowling|icc|bcci|mcg|world cup|the spin/i.test(`${title} ${link}`);
+        if (title && isCricketItem) {
+            stories.push({
+                id: slugId,
+                hline: title,
+                headline: title,
+                intro: desc.slice(0, 240) + (desc.length > 240 ? '...' : ''),
+                pubTime: pubMs,
+                imageId: imageUrl,
+                storyUrl: link || '',
+                context: 'The Guardian',
+                source: 'guardian-rss',
+                content: desc ? [{ content: { contentType: 'text', contentValue: desc } }] : []
+            });
+        }
+    }
+    return stories;
+}
+
 router.get('/news/sync', async (req, res) => {
     try {
-        console.log(`[Sync] Fetching general news...`);
-        const url = `https://${process.env.RAPIDAPI_HOST}/news/v1/index`;
-        const response = await fetch(url, {
-            headers: {
-                'x-rapidapi-key': getApiKey(req),
-                'x-rapidapi-host': process.env.RAPIDAPI_HOST
+        const apiKey = getApiKey(req);
+        if (process.env.RAPIDAPI_HOST && apiKey) {
+            console.log(`[Sync] Fetching general news...`);
+            const url = `https://${process.env.RAPIDAPI_HOST}/news/v1/index`;
+            const response = await fetch(url, {
+                headers: {
+                    'x-rapidapi-key': apiKey,
+                    'x-rapidapi-host': process.env.RAPIDAPI_HOST
+                }
+            });
+
+            if (response.ok) {
+                const data = await response.json();
+                if (data && data.storyList) {
+                    const stories = data.storyList.filter(item => item.story).map(item => ({
+                        ...item.story,
+                        headline: item.story.hline || item.story.headline,
+                        imageId: item.story.imageId || (item.story.coverImage ? item.story.coverImage.id : null),
+                        id: item.story.id
+                    }));
+
+                    for (const story of stories) {
+                        await News.findOneAndUpdate({ id: story.id }, story, { upsert: true });
+                    }
+                    console.log(`[Sync] Cached ${stories.length} news items`);
+                }
+                return res.json({ data, source: 'backend-proxy' });
             }
+        }
+
+        // Fallback to live Guardian Cricket RSS feed when RapidAPI is unconfigured or fails
+        const rssStories = await fetchGuardianCricketNews();
+        for (const story of rssStories) {
+            const existing = await News.findOne({ id: story.id }).select('content').lean();
+            const updateDoc = {
+                hline: story.hline,
+                headline: story.headline,
+                intro: story.intro,
+                pubTime: story.pubTime,
+                imageId: story.imageId,
+                storyUrl: story.storyUrl,
+                context: story.context,
+                source: story.source
+            };
+            if (!existing || !Array.isArray(existing.content) || existing.content.length <= 1) {
+                updateDoc.content = story.content;
+            }
+            await News.findOneAndUpdate({ id: story.id }, { $set: updateDoc, $setOnInsert: { id: story.id } }, { upsert: true });
+        }
+        return res.json({
+            data: { storyList: rssStories.map(s => ({ story: s })) },
+            source: 'guardian-rss'
         });
-
-        if (!response.ok) {
-            console.error(`[Sync] External API failed: ${response.status}. Returning local cache.`);
-            const cached = await News.find({}).sort({ pubTime: -1 }).limit(20);
-            return res.json({ data: { storyList: cached.map(s => ({ story: s })) }, source: 'local-fallback' });
-        }
-
-        const data = await response.json();
-        if (data && data.storyList) {
-            const stories = data.storyList.filter(item => item.story).map(item => ({
-                ...item.story,
-                headline: item.story.hline || item.story.headline,
-                imageId: item.story.imageId || (item.story.coverImage ? item.story.coverImage.id : null),
-                id: item.story.id
-            }));
-
-            for (const story of stories) {
-                await News.findOneAndUpdate({ id: story.id }, story, { upsert: true });
-            }
-            console.log(`[Sync] Cached ${stories.length} news items`);
-        }
-        res.json({ data, source: 'backend-proxy' });
     } catch (err) {
-        console.warn("[Sync] News API request failed (RapidAPI key may be missing). Serving local cache.");
+        console.warn("[Sync] News API request failed. Serving local cache:", err.message);
         const cached = await News.find({}).sort({ pubTime: -1 }).limit(20);
         res.json({ data: { storyList: cached.map(s => ({ story: s })) }, source: 'fallback-error' });
     }
 });
 
+async function enrichNewsArticleContent(cached) {
+    if (!cached) return cached;
+    if (Array.isArray(cached.content) && cached.content.length > 1) return cached;
+
+    const targetUrl = cached.storyUrl || (/^\d+$/.test(String(cached.id)) ? `https://www.espncricinfo.com/story/_/${cached.id}` : '');
+    if (!targetUrl) return cached;
+
+    try {
+        const controller = new AbortController();
+        const timer = setTimeout(() => controller.abort(), 6000);
+        const resp = await fetch(targetUrl, {
+            signal: controller.signal,
+            headers: {
+                'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/120.0.0.0 Safari/537.36',
+                'Accept-Language': 'en-US,en;q=0.9'
+            }
+        });
+        clearTimeout(timer);
+        if (!resp.ok) return cached;
+
+        const html = await resp.text();
+        const cheerio = require('cheerio');
+        const $ = cheerio.load(html);
+        const paragraphs = [];
+        $('div[data-gu-name="body"] p, article p, .ci-html-content p').each((_, el) => {
+            const txt = $(el).text().replace(/\s+/g, ' ').trim();
+            if (txt.length >= 40 && !/cookie|privacy policy|terms of use|subscribe|sign up for|newsletter/i.test(txt)) {
+                if (!paragraphs.includes(txt)) paragraphs.push(txt);
+            }
+        });
+
+        if (paragraphs.length > 1) {
+            const newContent = paragraphs.slice(0, 20).map((p) => ({
+                content: { contentType: 'text', contentValue: p }
+            }));
+            await News.updateOne({ _id: cached._id }, { $set: { content: newContent, storyUrl: targetUrl } }).catch(() => {});
+            return { ...(cached.toObject ? cached.toObject() : cached), content: newContent, storyUrl: targetUrl };
+        }
+    } catch (err) {
+        console.warn('[News Detail] Article enrich skipped:', err.message);
+    }
+    return cached;
+}
+
 router.get('/news/detail/sync', async (req, res) => {
     try {
         const { id } = req.query;
         if (!id) return res.status(400).json({ message: "News ID is required" });
+
+        const apiKey = getApiKey(req);
+        if (!process.env.RAPIDAPI_HOST || !apiKey) {
+            const cached = await News.findOne({
+                $or: [
+                    { _id: mongoose.isValidObjectId(id) ? id : null },
+                    { 'id': id }
+                ]
+            });
+            if (!cached) return res.status(404).json({ message: "News not found locally" });
+            const enriched = await enrichNewsArticleContent(cached);
+            return res.json({ data: enriched, source: 'local-db' });
+        }
 
         console.log(`[Sync] Fetching full news detail for ID: ${id}`);
         const url = `https://${process.env.RAPIDAPI_HOST}/news/v1/detail/${id}`;
@@ -137,6 +281,44 @@ router.get('/news/team/sync', async (req, res) => {
     try {
         const { teamId } = req.query;
         if (!teamId) return res.status(400).json({ message: "Team ID is required" });
+
+        const rawTeam = String(teamId).replace(/-/g, ' ').trim();
+        const wantsWomen = /\bwomen\b/i.test(rawTeam);
+        const baseTeam = rawTeam.replace(/\bwomen\b/gi, '').trim() || rawTeam;
+        const safeBaseTerm = baseTeam.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+        const womenRegex = /\b(women|women's|womens|wpl|wbbl|mandhana|harmanpreet|wolvaardt|shafali|jemimah|deepti|renuka|kapp|sciver|ellyse perry|alyssa healy|meg lanning|suzie bates|sophie devine|chamari)\b/i;
+
+        const findLocalTeamNews = async () => {
+            const teamMatchFilter = {
+                $or: [
+                    { headline: { $regex: safeBaseTerm, $options: 'i' } },
+                    { hline: { $regex: safeBaseTerm, $options: 'i' } },
+                    { intro: { $regex: safeBaseTerm, $options: 'i' } }
+                ]
+            };
+
+            const genderFilter = wantsWomen
+                ? {
+                    $or: [
+                        { headline: womenRegex },
+                        { hline: womenRegex },
+                        { intro: womenRegex }
+                    ]
+                }
+                : {
+                    headline: { $not: womenRegex },
+                    hline: { $not: womenRegex },
+                    intro: { $not: womenRegex }
+                };
+
+            return News.find({ $and: [teamMatchFilter, genderFilter] }).sort({ pubTime: -1 }).limit(10);
+        };
+
+        const apiKey = getApiKey(req);
+        if (!process.env.RAPIDAPI_HOST || !apiKey) {
+            const cached = await findLocalTeamNews();
+            return res.json({ data: { storyList: cached.map(s => ({ story: s })) }, source: 'local-db' });
+        }
 
         console.log(`[Sync] Fetching news for team ID: ${teamId}`);
         const url = `https://${process.env.RAPIDAPI_HOST}/news/v1/team/${teamId}`;
@@ -368,7 +550,15 @@ router.get('/schedule/sync', async (req, res) => {
         });
 
         if (!response.ok) {
-            console.error(`[Sync] External API failed for schedule: ${response.status}. Using fallback data.`);
+            console.error(`[Sync] External API failed for schedule: ${response.status}. Trying SportScore fixtures.`);
+            try {
+                const ssSchedule = await sportscoreService.getScheduleMap();
+                if (ssSchedule?.data?.matchScheduleMap?.length > 0) {
+                    return res.json({ data: ssSchedule.data, source: ssSchedule.source, attribution: sportscoreService.ATTRIBUTION });
+                }
+            } catch (ssErr) {
+                console.warn('[Sync] SportScore schedule fallback failed:', ssErr.message);
+            }
             return res.json({ data: getFallbackSchedule(), source: 'fallback-local' });
         }
 
@@ -377,7 +567,15 @@ router.get('/schedule/sync', async (req, res) => {
         // Return structured data for UI
         res.json({ data, source: 'backend-proxy' });
     } catch (err) {
-        console.warn("[Sync] Schedule API request failed (RapidAPI key may be missing). Serving local fallback.");
+        console.warn("[Sync] Schedule API request failed. Trying SportScore fixtures.");
+        try {
+            const ssSchedule = await sportscoreService.getScheduleMap();
+            if (ssSchedule?.data?.matchScheduleMap?.length > 0) {
+                return res.json({ data: ssSchedule.data, source: ssSchedule.source, attribution: sportscoreService.ATTRIBUTION });
+            }
+        } catch (ssErr) {
+            console.warn('[Sync] SportScore schedule fallback failed:', ssErr.message);
+        }
         res.json({ data: getFallbackSchedule(), source: 'fallback-error' });
     }
 });
@@ -433,16 +631,199 @@ function getFallbackSchedule() {
 }
 
 // ==========================================
+//                 SPORTSCORE API
+// ==========================================
+
+router.get('/sportscore/matches', async (req, res) => {
+    try {
+        const allowedTypes = ['all', 'live', 'upcoming', 'results'];
+        const type = allowedTypes.includes(req.query.type) ? req.query.type : 'all';
+        const forceRefresh = req.query.refresh === 'true';
+
+        const result = await sportscoreService.getMatches({ type, forceRefresh });
+        let mergedMatches = Array.isArray(result.matches) ? [...result.matches] : [];
+
+        if (type === 'all' || type === 'live') {
+            try {
+                const cbLive = await liveScorecardService.getLiveMatchFeed();
+                if (Array.isArray(cbLive) && cbLive.length > 0) {
+                    const cbTeamPairs = new Set(
+                        cbLive.map((m) => [
+                            (m.team1?.name || '').toLowerCase(),
+                            (m.team2?.name || '').toLowerCase()
+                        ].sort().join('::'))
+                    );
+                    const filteredSs = mergedMatches.filter((m) => {
+                        const key = [
+                            (m.team1?.name || '').toLowerCase(),
+                            (m.team2?.name || '').toLowerCase()
+                        ].sort().join('::');
+                        return !cbTeamPairs.has(key);
+                    });
+                    const cbFiltered = type === 'live'
+                        ? cbLive.filter((m) => m.sportscoreStatus === 'live')
+                        : cbLive;
+                    mergedMatches = [...cbFiltered, ...filteredSs];
+                }
+            } catch (cbErr) {
+                console.warn('[LiveFeed] Cricbuzz live feed merge skipped:', cbErr.message);
+            }
+        }
+
+        res.json({
+            ...result,
+            matches: mergedMatches,
+            attribution: sportscoreService.ATTRIBUTION
+        });
+    } catch (err) {
+        console.error('[SportScore] /sportscore/matches error:', err.message);
+        res.status(502).json({
+            message: 'Unable to fetch live cricket data from SportScore right now. Please try again shortly.',
+            error: err.message
+        });
+    }
+});
+
+router.get('/sportscore/match/:slug', async (req, res) => {
+    try {
+        const result = await sportscoreService.getMatchDetail(req.params.slug);
+        if (!result) {
+            return res.status(404).json({ message: 'Match not found on SportScore' });
+        }
+        res.json({
+            ...result,
+            attribution: sportscoreService.ATTRIBUTION
+        });
+    } catch (err) {
+        console.error('[SportScore] /sportscore/match error:', err.message);
+        res.status(502).json({
+            message: 'Unable to fetch match details from SportScore.',
+            error: err.message
+        });
+    }
+});
+
+router.get('/sportscore/schedule', async (req, res) => {
+    try {
+        const result = await sportscoreService.getScheduleMap();
+        res.json({
+            ...result,
+            attribution: sportscoreService.ATTRIBUTION
+        });
+    } catch (err) {
+        console.error('[SportScore] /sportscore/schedule error:', err.message);
+        res.status(502).json({
+            message: 'Unable to fetch upcoming fixtures from SportScore.',
+            error: err.message
+        });
+    }
+});
+
+router.get('/sportscore/team/:slug', async (req, res) => {
+    try {
+        const result = await sportscoreService.getTeamDetail(req.params.slug);
+        if (!result) {
+            return res.status(404).json({ message: 'Team not found on SportScore' });
+        }
+        res.json({
+            ...result,
+            attribution: sportscoreService.ATTRIBUTION
+        });
+    } catch (err) {
+        console.error('[SportScore] /sportscore/team error:', err.message);
+        res.status(502).json({
+            message: 'Unable to fetch team details from SportScore.',
+            error: err.message
+        });
+    }
+});
+
+router.get('/sportscore/search', async (req, res) => {
+    try {
+        const q = req.query.q || req.query.query || '';
+        const result = await sportscoreService.searchAll(q);
+        res.json({
+            ...result,
+            attribution: sportscoreService.ATTRIBUTION
+        });
+    } catch (err) {
+        console.error('[SportScore] /sportscore/search error:', err.message);
+        res.status(502).json({
+            message: 'Unable to search SportScore data.',
+            error: err.message
+        });
+    }
+});
+
+// ==========================================
 //                 SCORES API
 // ==========================================
 
+function summarizeInningsScores(doc) {
+    const innings = doc.json && Array.isArray(doc.json.innings) ? doc.json.innings : null;
+    if (!innings || innings.length === 0) return { t1Score: doc.team1?.score || '', t2Score: doc.team2?.score || '' };
+
+    const t1Name = (doc.team1?.name || '').toLowerCase();
+    const t2Name = (doc.team2?.name || '').toLowerCase();
+    const t1Parts = [];
+    const t2Parts = [];
+
+    innings.forEach(inn => {
+        let runs = 0;
+        let wickets = 0;
+        if (Array.isArray(inn.overs)) {
+            inn.overs.forEach(over => {
+                if (Array.isArray(over.deliveries)) {
+                    over.deliveries.forEach(ball => {
+                        runs += (ball.runs && ball.runs.total) ? ball.runs.total : 0;
+                        if (Array.isArray(ball.wickets)) wickets += ball.wickets.length;
+                    });
+                }
+            });
+        }
+        const scoreStr = wickets > 0 ? `${runs}/${wickets}` : `${runs}`;
+        const innTeam = (inn.team || '').toLowerCase();
+        if (t1Name && innTeam === t1Name) {
+            t1Parts.push(scoreStr);
+        } else if (t2Name && innTeam === t2Name) {
+            t2Parts.push(scoreStr);
+        }
+    });
+
+    return {
+        t1Score: doc.team1?.score || t1Parts.join(' & '),
+        t2Score: doc.team2?.score || t2Parts.join(' & ')
+    };
+}
+
+function formatScoreListDoc(doc) {
+    const { t1Score, t2Score } = summarizeInningsScores(doc);
+    const fallbackDate = doc.startDate || doc.json?.info?.dates?.[0] || doc.createdAt;
+    const { json, ...rest } = doc;
+    return {
+        ...rest,
+        startDate: fallbackDate,
+        state: doc.state || (doc.source === 'historical' ? 'Complete' : doc.state),
+        team1: { ...(doc.team1 || {}), score: t1Score },
+        team2: { ...(doc.team2 || {}), score: t2Score }
+    };
+}
+
 router.get('/scores', async (req, res) => {
     try {
-        const { status } = req.query;
-        const query = status ? { status: { $regex: status, $options: 'i' } } : {};
-        const limit = status ? 0 : 50;
-        const scores = await Score.find(query).sort({ startDate: -1, createdAt: -1 }).limit(limit);
-        res.json(scores);
+        const { status, source } = req.query;
+        const query = {};
+        if (status) query.status = { $regex: status, $options: 'i' };
+        if (source) query.source = source;
+        const limit = status ? 0 : 80;
+
+        // Fetch historical & API scores without sending huge ball-by-ball json blobs
+        const rawScores = await Score.find(query)
+            .sort({ startDate: -1, createdAt: -1 })
+            .limit(limit)
+            .lean();
+
+        res.json(rawScores.map(formatScoreListDoc));
     } catch (err) {
         res.status(500).json({ message: err.message });
     }
@@ -552,11 +933,11 @@ router.get('/scores/search', async (req, res) => {
         if (andConditions.length === 0) return res.json([]);
 
         // Limit results to 30 to improve performance avoiding full collection scan on huge database
-        const results = await Score.find({
+        const rawResults = await Score.find({
             $and: andConditions
-        }).sort({ startDate: -1 }).limit(30);
+        }).sort({ startDate: -1 }).limit(30).lean();
 
-        res.json(results);
+        res.json(rawResults.map(formatScoreListDoc));
     } catch (err) {
         res.status(500).json({ message: err.message });
     }
@@ -566,6 +947,76 @@ router.get('/scores/search', async (req, res) => {
 router.get('/scores/:matchId', async (req, res) => {
     try {
         console.log(`[API] Fetching details for matchId: ${req.params.matchId}`);
+
+        if (req.params.matchId.startsWith('cb-')) {
+            const cbId = req.params.matchId.replace(/^cb-/, '');
+            const cbDetail = await liveScorecardService.getCricbuzzMatchDetail(cbId);
+            if (cbDetail) {
+                return res.json(cbDetail);
+            }
+        }
+
+        if (req.params.matchId.startsWith('sportscore-')) {
+            try {
+                const detail = await sportscoreService.getMatchDetail(req.params.matchId);
+                if (detail && detail.match) {
+                    const matchObj = { ...detail.match };
+                    const playerScoreCard = await liveScorecardService.getLivePlayerScorecard(
+                        matchObj.team1,
+                        matchObj.team2
+                    );
+                    if (Array.isArray(playerScoreCard) && playerScoreCard.length > 0) {
+                        matchObj.scoreCard = playerScoreCard;
+                    } else {
+                        // Upcoming or pre-match: populate both teams' squad players with 0 stats
+                        const t1Name = matchObj.team1?.name || '';
+                        const t2Name = matchObj.team2?.name || '';
+                        const lineups = matchObj.json?.lineups;
+                        const buildUpcomingInning = async (teamName, lineupList) => {
+                            let players = Array.isArray(lineupList) && lineupList.length > 0
+                                ? lineupList.map((p) => ({ id: p.slug || p.id || p.name || p, name: p.name || p }))
+                                : [];
+
+                            if (players.length === 0 && teamName) {
+                                const hist = await getHistoricalPlayersForTeam(teamName).catch(() => []);
+                                players = (hist || []).slice(0, 11);
+                            }
+
+                            if (players.length === 0) return null;
+                            return {
+                                batTeamDetails: { batTeamName: teamName },
+                                scoreDetails: { runs: 0, wickets: 0, overs: 0 },
+                                extras: { total: 0 },
+                                batsman: players.slice(0, 11).map((p) => ({
+                                    id: p.id || p.name,
+                                    name: p.name,
+                                    runs: 0,
+                                    balls: 0,
+                                    fours: 0,
+                                    sixes: 0,
+                                    strikeRate: '0.00',
+                                    outDesc: 'yet to bat'
+                                })),
+                                bowler: []
+                            };
+                        };
+
+                        const [inn1, inn2] = await Promise.all([
+                            buildUpcomingInning(t1Name, lineups?.home),
+                            buildUpcomingInning(t2Name, lineups?.away)
+                        ]);
+                        const upcomingCards = [inn1, inn2].filter(Boolean);
+                        if (upcomingCards.length > 0) {
+                            matchObj.scoreCard = upcomingCards;
+                        }
+                    }
+                    return res.json(matchObj);
+                }
+            } catch (ssErr) {
+                console.warn(`[API] SportScore detail fetch failed for ${req.params.matchId}:`, ssErr.message);
+            }
+        }
+
         const score = await Score.findOne({ matchId: req.params.matchId });
 
         let result = score ? score.toObject() : { matchId: req.params.matchId, source: 'file-only' };
@@ -719,8 +1170,13 @@ router.delete('/scores/admin/:matchId', async (req, res) => {
 });
 
 // ==========================================
-//                 VIDEOS API
+//                 VIDEOS API (CricZone Media)
 // ==========================================
+
+router.get('/videos', videoController.getVideos);
+router.get('/videos/admin/list', videoController.requireAdmin, videoController.getAdminVideos);
+router.patch('/videos/admin/:videoId', videoController.requireAdmin, videoController.updateAdminVideo);
+router.post('/videos/admin/sync', videoController.requireAdmin, videoController.triggerAdminVideoSync);
 
 router.get('/videos/feed', async (req, res) => {
     try {
@@ -861,37 +1317,435 @@ async function scrapeChannelVideos(channelId) {
     }
 }
 
+router.get('/videos/:videoId', videoController.getVideoById);
+
 // ==========================================
 //                 PLAYERS API
 // ==========================================
 
-router.get('/players/sync', async (req, res) => {
-    try {
-        const { id, name: queryName } = req.query;
-        if (!id) return res.status(400).json({ message: "Player ID is required" });
+function matchesPlayerName(candidate, queryName) {
+    if (!candidate || !queryName) return false;
+    const c = candidate.trim().toLowerCase();
+    const q = queryName.trim().toLowerCase();
+    if (c === q || c.includes(q) || q.includes(c)) return true;
 
-        const { getMockPlayer } = require('../services/mockPlayer');
+    // Match full name like "Joe Root" -> "JE Root" or "Virat Kohli" -> "V Kohli"
+    const qParts = q.split(/\s+/).filter(Boolean);
+    const cParts = c.split(/\s+/).filter(Boolean);
+    if (qParts.length >= 2 && cParts.length >= 2) {
+        const qLast = qParts[qParts.length - 1];
+        const cLast = cParts[cParts.length - 1];
+        if (qLast === cLast && qParts[0][0] === cParts[0][0]) {
+            return true;
+        }
+    }
+    return false;
+}
+
+const fs = require('fs');
+const path = require('path');
+
+let archivePlayersIndex = null; // Map<teamNameLower, { teamName, players: Set<string> }>
+let archiveIndexPromise = null;
+
+function getArchiveTeamPlayersIndex() {
+    if (archivePlayersIndex) return Promise.resolve(archivePlayersIndex);
+    if (archiveIndexPromise) return archiveIndexPromise;
+
+    archiveIndexPromise = (async () => {
+        const index = new Map();
+        try {
+            const dir = path.join(__dirname, '../uploads/all_json(2)');
+            if (!fs.existsSync(dir)) {
+                archivePlayersIndex = index;
+                return index;
+            }
+            const files = fs.readdirSync(dir)
+                .filter(f => f.endsWith('.json'))
+                .sort((a, b) => (parseInt(b, 10) || 0) - (parseInt(a, 10) || 0))
+                .slice(0, 800);
+
+            for (const f of files) {
+                try {
+                    const raw = fs.readFileSync(path.join(dir, f), 'utf8');
+                    const parsed = JSON.parse(raw);
+                    const playersObj = parsed?.info?.players;
+                    if (!playersObj || typeof playersObj !== 'object') continue;
+                    const gender = (parsed?.info?.gender || 'male').toLowerCase();
+                    for (const [teamName, list] of Object.entries(playersObj)) {
+                        if (!Array.isArray(list)) continue;
+                        const isFemaleTeam = gender === 'female' || teamName.toLowerCase().includes('women');
+                        const key = `${teamName.toLowerCase()}::${isFemaleTeam ? 'female' : 'male'}`;
+                        if (!index.has(key)) {
+                            index.set(key, { teamName, isFemale: isFemaleTeam, players: new Set() });
+                        }
+                        const entry = index.get(key);
+                        list.forEach(p => { if (p) entry.players.add(p); });
+                    }
+                } catch {}
+            }
+            console.log(`[Archive Index] Indexed ${index.size} teams from recent match JSON files`);
+        } catch (err) {
+            console.warn('[Archive Index] Failed:', err.message);
+        }
+        archivePlayersIndex = index;
+        return index;
+    })();
+
+    return archiveIndexPromise;
+}
+
+const TEAM_NAME_ALIASES = {
+    'united states': ['united states', 'united states of america', 'usa'],
+    'united arab emirates': ['united arab emirates', 'uae'],
+    'papua new guinea': ['papua new guinea', 'png']
+};
+
+async function getHistoricalPlayersForTeam(teamId) {
+    const clean = String(teamId || '').replace(/-/g, ' ').trim();
+    if (!clean) return [];
+    const cleanLower = clean.toLowerCase();
+    const wantsWomen = cleanLower.includes('women');
+    const baseCleanLower = cleanLower.replace(/\bwomen\b/g, '').trim();
+    const aliases = TEAM_NAME_ALIASES[baseCleanLower] || [baseCleanLower];
+    const escapedAliases = aliases.map(a => a.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'));
+    const exactRegex = new RegExp(`^(${escapedAliases.join('|')})(?:\\s+women)?$`, 'i');
+    const partialRegex = new RegExp(escapedAliases.join('|'), 'i');
+
+    const docs = await Score.find({
+        source: 'historical',
+        $or: [{ 'team1.name': exactRegex }, { 'team2.name': exactRegex }, { 'team1.name': partialRegex }, { 'team2.name': partialRegex }]
+    }).sort({ startDate: -1 }).select('json.info.players json.info.gender team1.name team2.name').lean();
+
+    const playerSet = new Map();
+    docs.forEach(doc => {
+        const playersByTeam = doc.json?.info?.players;
+        if (!playersByTeam || typeof playersByTeam !== 'object') return;
+        const docGender = (doc.json?.info?.gender || '').toLowerCase();
+        Object.entries(playersByTeam).forEach(([teamName, list]) => {
+            const teamIsFemale = docGender === 'female' || teamName.toLowerCase().includes('women');
+            if (wantsWomen !== teamIsFemale) return;
+            if (exactRegex.test(teamName) || partialRegex.test(teamName)) {
+                (Array.isArray(list) ? list : []).forEach(pName => {
+                    if (pName && !playerSet.has(pName)) {
+                        playerSet.set(pName, {
+                            id: pName,
+                            name: pName,
+                            intlTeam: wantsWomen ? `${teamName.replace(/\s+women$/i, '')} Women` : teamName,
+                            role: 'Squad Player'
+                        });
+                    }
+                });
+            }
+        });
+    });
+
+    // Also merge from all_json(2) recent match index
+    const archiveIndex = await getArchiveTeamPlayersIndex();
+    for (const [, entry] of archiveIndex.entries()) {
+        if (wantsWomen !== !!entry.isFemale) continue;
+        if (exactRegex.test(entry.teamName) || partialRegex.test(entry.teamName)) {
+            entry.players.forEach(pName => {
+                if (pName && !playerSet.has(pName)) {
+                    playerSet.set(pName, {
+                        id: pName,
+                        name: pName,
+                        intlTeam: wantsWomen ? `${entry.teamName.replace(/\s+women$/i, '')} Women` : entry.teamName,
+                        role: 'Squad Player'
+                    });
+                }
+            });
+        }
+    }
+
+    // Also merge SportScore team squad if provided
+    try {
+        const ssTeam = await sportscoreService.getTeamDetail(teamId);
+        if (ssTeam && Array.isArray(ssTeam.squad)) {
+            ssTeam.squad.forEach(p => {
+                const pName = p.name || p;
+                if (pName && !playerSet.has(pName)) {
+                    playerSet.set(pName, {
+                        id: p.slug || pName,
+                        name: pName,
+                        intlTeam: ssTeam.team?.name || clean,
+                        role: p.position || 'Squad Player'
+                    });
+                }
+            });
+        }
+    } catch {}
+
+    // Attach cached photos from MongoDB Player collection if available
+    const names = Array.from(playerSet.keys());
+    if (names.length > 0) {
+        const cachedPlayers = await Player.find({
+            $or: [{ id: { $in: names } }, { name: { $in: names } }]
+        }).select('id name imageId').lean();
+        const photoMap = new Map();
+        cachedPlayers.forEach(cp => {
+            if (cp.imageId) {
+                photoMap.set(cp.id, cp.imageId);
+                photoMap.set(cp.name, cp.imageId);
+            }
+        });
+        playerSet.forEach((val, key) => {
+            if (photoMap.has(key)) val.imageId = photoMap.get(key);
+        });
+    }
+
+    return Array.from(playerSet.values()).sort((a, b) => a.name.localeCompare(b.name));
+}
+
+async function getHistoricalPlayerProfile(idOrName, queryName = '') {
+    const lookup = (queryName || idOrName || '').trim();
+    if (!lookup || /^\d+$/.test(lookup)) return null;
+
+    const docs = await Score.find({ source: 'historical', 'json.innings': { $exists: true } })
+        .sort({ startDate: -1 })
+        .limit(200)
+        .select('matchId seriesName matchFormat startDate team1.name team2.name json.info json.innings')
+        .lean();
+
+    const teamsSet = new Set();
+    const battingRows = [];
+    const bowlingRows = [];
+    let matchedName = lookup;
+    let totalRuns = 0;
+    let totalWickets = 0;
+    let matchesCount = 0;
+
+    docs.forEach(doc => {
+        const info = doc.json?.info || {};
+        const playersObj = info.players || {};
+        let playerInMatch = null;
+
+        Object.entries(playersObj).forEach(([teamName, list]) => {
+            if (Array.isArray(list)) {
+                const found = list.find(p => matchesPlayerName(p, lookup));
+                if (found) {
+                    playerInMatch = found;
+                    matchedName = found;
+                    teamsSet.add(teamName);
+                }
+            }
+        });
+
+        if (!playerInMatch && !Array.isArray(doc.json?.innings)) return;
+
+        const matchLabel = `${doc.team1?.name || 'T1'} vs ${doc.team2?.name || 'T2'} (${info.dates?.[0] || ''})`;
+        const format = info.match_type || doc.matchFormat || 'CRICKET';
+        let participated = !!playerInMatch;
+
+        (doc.json?.innings || []).forEach(inn => {
+            let runs = 0, balls = 0, fours = 0, sixes = 0, batted = false;
+            let bowlBalls = 0, bowlRuns = 0, wickets = 0, bowled = false;
+
+            (inn.overs || []).forEach(ov => {
+                (ov.deliveries || []).forEach(ball => {
+                    if (matchesPlayerName(ball.batter, lookup)) {
+                        batted = true;
+                        participated = true;
+                        matchedName = ball.batter;
+                        const bRuns = ball.runs?.batter || 0;
+                        runs += bRuns;
+                        if (!ball.extras || !ball.extras.wides) balls++;
+                        if (bRuns === 4) fours++;
+                        if (bRuns === 6) sixes++;
+                    }
+                    if (matchesPlayerName(ball.bowler, lookup)) {
+                        bowled = true;
+                        participated = true;
+                        matchedName = ball.bowler;
+                        let cRuns = ball.runs?.batter || 0;
+                        if (ball.extras) {
+                            if (ball.extras.wides) cRuns += ball.extras.wides;
+                            if (ball.extras.noballs) cRuns += ball.extras.noballs;
+                        }
+                        bowlRuns += cRuns;
+                        if (!ball.extras || (!ball.extras.wides && !ball.extras.noballs)) bowlBalls++;
+                        if (Array.isArray(ball.wickets)) {
+                            ball.wickets.forEach(w => {
+                                if (w.kind !== 'run out') wickets++;
+                            });
+                        }
+                    }
+                });
+            });
+
+            if (batted) {
+                totalRuns += runs;
+                const sr = balls > 0 ? ((runs / balls) * 100).toFixed(1) : '0.0';
+                battingRows.push({ values: [matchLabel, format, String(runs), String(balls), String(fours), String(sixes), sr] });
+            }
+            if (bowled) {
+                totalWickets += wickets;
+                const overs = `${Math.floor(bowlBalls / 6)}.${bowlBalls % 6}`;
+                const econ = bowlBalls > 0 ? (bowlRuns / (bowlBalls / 6)).toFixed(2) : '0.00';
+                bowlingRows.push({ values: [matchLabel, format, overs, String(bowlRuns), String(wickets), econ] });
+            }
+        });
+
+        if (participated) matchesCount++;
+    });
+
+    if (matchesCount === 0) return null;
+
+    return {
+        id: idOrName,
+        name: matchedName,
+        intlTeam: Array.from(teamsSet).join(', '),
+        teamNameIds: Array.from(teamsSet).map(t => ({ teamName: t })),
+        bio: `<p><strong>${matchedName}</strong> — Recorded in <strong>${matchesCount}</strong> historical matches in the CricZone archive (${totalRuns} runs, ${totalWickets} wickets).</p>`,
+        recentBatting: battingRows.length > 0 ? {
+            headers: ['Match', 'Format', 'Runs', 'Balls', '4s', '6s', 'SR'],
+            rows: battingRows.slice(0, 15)
+        } : null,
+        recentBowling: bowlingRows.length > 0 ? {
+            headers: ['Match', 'Format', 'Overs', 'Runs', 'Wickets', 'Econ'],
+            rows: bowlingRows.slice(0, 15)
+        } : null
+    };
+}
+
+const wikiPlayerCache = new Map();
+
+async function fetchPlayerWikiInfo(playerName, fallbackName = '') {
+    const queryTarget = (fallbackName || playerName || '').trim();
+    if (!queryTarget) return { imageUrl: null, bio: null, fullName: null };
+
+    const cacheKey = queryTarget.toLowerCase();
+    if (wikiPlayerCache.has(cacheKey)) {
+        return wikiPlayerCache.get(cacheKey);
+    }
+
+    const headers = { 'User-Agent': 'CricZone/1.0 (https://sportscore.com/)' };
+    const fetchSummary = async (title) => {
+        const url = `https://en.wikipedia.org/api/rest_v1/page/summary/${encodeURIComponent(title.replace(/\s+/g, '_'))}`;
+        const r = await fetch(url, { headers });
+        if (!r.ok) return null;
+        const d = await r.json();
+        if (!d || d.type === 'disambiguation') return null;
+        return d;
+    };
+
+    try {
+        let summary = await fetchSummary(queryTarget);
+        const targetParts = queryTarget.toLowerCase().split(/\s+/).filter(Boolean);
+        const lastName = targetParts[targetParts.length - 1] || '';
+
+        if (!summary || (!summary.thumbnail?.source && !(summary.extract || '').toLowerCase().includes('cricket'))) {
+            const searchWikiTitle = async (qStr) => {
+                const searchUrl = `https://en.wikipedia.org/w/api.php?action=query&list=search&srsearch=${encodeURIComponent(qStr)}&srlimit=3&format=json`;
+                const sr = await fetch(searchUrl, { headers });
+                if (!sr.ok) return null;
+                const sd = await sr.json();
+                const hits = sd?.query?.search || [];
+                const matchedHit = hits.find(h => !lastName || h.title.toLowerCase().includes(lastName));
+                return matchedHit ? matchedHit.title : null;
+            };
+
+            let resolvedTitle = await searchWikiTitle(`${queryTarget} cricketer`);
+            if (!resolvedTitle && lastName && targetParts.length > 1) {
+                resolvedTitle = await searchWikiTitle(`${lastName} cricketer`);
+            }
+            if (resolvedTitle) {
+                const resolvedSummary = await fetchSummary(resolvedTitle);
+                if (resolvedSummary) summary = resolvedSummary;
+            }
+        }
+
+        const result = {
+            imageUrl: summary?.thumbnail?.source || null,
+            bio: summary?.extract_html || (summary?.extract ? `<p>${summary.extract}</p>` : null),
+            fullName: summary?.title ? summary.title.replace(/\s*\(cricketer\)$/i, '') : null
+        };
+        wikiPlayerCache.set(cacheKey, result);
+        return result;
+    } catch (err) {
+        console.warn(`[Wiki] Failed to fetch info for ${queryTarget}:`, err.message);
+        return { imageUrl: null, bio: null, fullName: null };
+    }
+}
+
+router.get('/players/sync', async (req, res) => {
+    const { id, name: queryName } = req.query;
+    if (!id) return res.status(400).json({ message: "Player ID is required" });
+
+    try {
+        // 1. Check MongoDB Player collection first
+        const cached = await Player.findOne({ id: id.toString() }).lean();
+        if (cached && cached.stats && cached.imageId && cached.bio) {
+            return res.json({ data: cached.stats || cached, source: 'local-db' });
+        }
+
+        // 2. Check historical matches archive in MongoDB for real player stats
+        const historicalProfile = await getHistoricalPlayerProfile(id, queryName);
+        if (historicalProfile) {
+            const wiki = await fetchPlayerWikiInfo(historicalProfile.name, queryName);
+            const enriched = {
+                ...historicalProfile,
+                name: wiki.fullName || historicalProfile.name,
+                faceImageId: wiki.imageUrl || cached?.imageId || null,
+                imageId: wiki.imageUrl || cached?.imageId || null,
+                bio: [wiki.bio, historicalProfile.bio].filter(Boolean).join('')
+            };
+
+            await Player.findOneAndUpdate(
+                { id: id.toString() },
+                {
+                    id: id.toString(),
+                    name: enriched.name,
+                    imageId: enriched.imageId,
+                    intlTeam: enriched.intlTeam,
+                    bio: enriched.bio,
+                    stats: enriched,
+                    lastUpdated: new Date()
+                },
+                { upsert: true }
+            ).catch(() => {});
+
+            return res.json({ data: enriched, source: 'historical-archive' });
+        }
+
+        // 3. If not in historical archive, try Wikipedia profile for ranked/known players
+        if (queryName) {
+            const wiki = await fetchPlayerWikiInfo(queryName);
+            if (wiki.imageUrl || wiki.bio) {
+                const wikiProfile = {
+                    id: id.toString(),
+                    name: wiki.fullName || queryName,
+                    faceImageId: wiki.imageUrl,
+                    imageId: wiki.imageUrl,
+                    bio: wiki.bio || 'No biography available.'
+                };
+                return res.json({ data: wikiProfile, source: 'wikipedia' });
+            }
+        }
+
+        // 4. Only call RapidAPI if configured on backend
+        const apiKey = getApiKey(req);
+        if (!process.env.RAPIDAPI_HOST || !apiKey) {
+            return res.status(404).json({
+                message: "Player profile details are not provided by SportScore for cricket and were not found in the local archive.",
+                unavailable: true
+            });
+        }
 
         console.log(`[Sync] Fetching player stats for ID: ${id}`);
         const url = `https://${process.env.RAPIDAPI_HOST}/stats/v1/player/${id}`;
         const response = await fetch(url, {
             headers: {
-                'x-rapidapi-key': getApiKey(req),
+                'x-rapidapi-key': apiKey,
                 'x-rapidapi-host': process.env.RAPIDAPI_HOST
             }
         });
 
         if (!response.ok) {
-            console.error(`[Sync] External API failed for player id ${id}: ${response.status}. Returning local cache if exists.`);
-            // Fallback to local
-            const cached = await Player.findOne({ id: id.toString() });
-            if (!cached) {
-                console.log(`[Sync] Player ${id} not found locally or remotely. Returning generated fallback.`);
-                const mock = getMockPlayer(id, queryName);
-                await Player.findOneAndUpdate({ id: mock.id }, mock, { upsert: true });
-                return res.json({ data: mock, source: 'mock-fallback' });
-            }
-            return res.json({ data: cached, source: 'local-fallback' });
+            return res.status(404).json({
+                message: "Player profile details are currently unavailable.",
+                unavailable: true
+            });
         }
 
         const data = await response.json();
@@ -911,22 +1765,15 @@ router.get('/players/sync', async (req, res) => {
                 lastUpdated: new Date()
             };
             await Player.findOneAndUpdate({ id: playerData.id }, playerData, { upsert: true });
-            console.log(`[Sync] Successfully cached player id ${playerData.id}`);
         }
 
         res.json({ data, source: 'backend-proxy' });
     } catch (err) {
-        console.warn(`[Sync] Player details API request failed for ID ${id} (RapidAPI key may be missing). Serving local cache if available.`);
-        const cached = await Player.findOne({ id: id.toString() });
-        if (cached) {
-            res.json({ data: cached, source: 'fallback-error' });
-        } else {
-            console.log(`[Sync] Serving mock fallback for player ${id} due to connection error.`);
-            const { getMockPlayer } = require('../services/mockPlayer');
-            const mock = getMockPlayer(id, queryName);
-            await Player.findOneAndUpdate({ id: mock.id }, mock, { upsert: true });
-            res.json({ data: mock, source: 'mock-fallback' });
-        }
+        console.warn(`[Sync] Player details request failed for ID ${id}:`, err.message);
+        res.status(404).json({
+            message: "Player profile details are not available.",
+            unavailable: true
+        });
     }
 });
 
@@ -934,78 +1781,51 @@ router.get('/players/sync', async (req, res) => {
 //                 RANKINGS API
 // ==========================================
 
+async function enrichRankingsWithPhotos(rankList = []) {
+    return Promise.all(rankList.map(async (item) => {
+        const cachedP = await Player.findOne({
+            $or: [{ id: String(item.id) }, { name: new RegExp('^' + item.name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '$', 'i') }]
+        }).lean();
+        if (cachedP && cachedP.imageId) {
+            return { ...item, faceImageId: cachedP.imageId };
+        }
+        const wiki = await fetchPlayerWikiInfo(item.name);
+        return wiki.imageUrl ? { ...item, faceImageId: wiki.imageUrl } : item;
+    }));
+}
+
 router.get('/rankings/sync', async (req, res) => {
     const { category, formatType } = req.query;
     if (!category || !formatType) return res.status(400).json({ message: "category and formatType are required" });
 
     try {
         console.log(`[Sync] Fetching ${formatType} rankings for ${category} from cache/scraper`);
-        const { getRankingsCache } = require("../scraper/rankingsScraper");
-        const cached = getRankingsCache(category, formatType);
+        let cached = null;
+        try {
+            const { getRankingsCache } = require("../scraper/rankingsScraper");
+            cached = getRankingsCache(category, formatType);
+        } catch (scraperErr) {
+            console.warn("[Sync] Rankings scraper unavailable, using fallback list:", scraperErr.message);
+        }
         
         if (cached && cached.length > 0) {
-            const Player = require('../models/Player');
-            const enhancedRankings = [];
-
-            for (const item of cached) {
-                const enhancedItem = { ...item };
-                try {
-                    // Try to find the player in the database by name
-                    let player = await Player.findOne({ name: new RegExp('^' + item.name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '$', 'i') });
-                    if (!player) {
-                        player = await Player.findOne({ name: new RegExp(item.name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'i') });
-                    }
-
-                    if (player) {
-                        // Map to real Cricbuzz ID and image ID
-                        enhancedItem.id = player.id;
-                        enhancedItem.faceImageId = player.imageId || player.faceImageId || player.id;
-                    } else {
-                        // Fetch from Cricbuzz Search and Cache it locally
-                        const searchUrl = `https://${process.env.RAPIDAPI_HOST}/stats/v1/player/search?plrN=${encodeURIComponent(item.name)}`;
-                        console.log(`[Rankings Sync] Searching Cricbuzz for unknown player: ${item.name}`);
-                        const searchResp = await fetch(searchUrl, {
-                            headers: {
-                                'x-rapidapi-key': getApiKey(req),
-                                'x-rapidapi-host': process.env.RAPIDAPI_HOST
-                            }
-                        });
-
-                        if (searchResp.ok) {
-                            const searchData = await searchResp.json();
-                            const foundPlayer = searchData && searchData.player && searchData.player[0];
-                            if (foundPlayer && foundPlayer.id) {
-                                const newPlayer = await Player.findOneAndUpdate(
-                                    { id: foundPlayer.id.toString() },
-                                    {
-                                        id: foundPlayer.id.toString(),
-                                        name: foundPlayer.name || item.name,
-                                        imageId: (foundPlayer.faceImageId || foundPlayer.imageId || foundPlayer.id).toString(),
-                                        intlTeam: foundPlayer.teamName || item.country,
-                                        lastUpdated: new Date()
-                                    },
-                                    { upsert: true, new: true }
-                                );
-                                enhancedItem.id = newPlayer.id;
-                                enhancedItem.faceImageId = newPlayer.imageId;
-                            }
-                        }
-                    }
-                } catch (searchErr) {
-                    console.error(`[Rankings Sync] Failed to resolve Cricbuzz ID for ${item.name}:`, searchErr.message);
-                }
-                enhancedRankings.push(enhancedItem);
-            }
-
+            const enhancedRankings = await enrichRankingsWithPhotos(cached);
             return res.json({ data: { rank: enhancedRankings }, source: 'scraper-cache-enhanced' });
         }
 
-        console.log(`[Sync] Cache not ready for ${category}/${formatType}. Returning mock fallback...`);
+        console.log(`[Sync] Cache not ready for ${category}/${formatType}. Returning fallback with Wikipedia photos...`);
         const fallback = getFallbackRankings(category, formatType);
+        if (Array.isArray(fallback.rank)) {
+            fallback.rank = await enrichRankingsWithPhotos(fallback.rank);
+        }
         res.json({ data: fallback, source: 'fallback-local' });
     } catch (err) {
         console.error("[Sync] Error fetching rankings, using fallback:", err.message);
-        res.json({ data: getFallbackRankings(category, formatType), source: 'fallback-error' });
+        const fallback = getFallbackRankings(category, formatType);
+        if (Array.isArray(fallback.rank)) {
+            fallback.rank = await enrichRankingsWithPhotos(fallback.rank).catch(() => fallback.rank);
+        }
+        res.json({ data: fallback, source: 'fallback-error' });
     }
 });
 
@@ -1182,23 +2002,142 @@ router.get('/teams/sync', async (req, res) => {
 });
 
 
+async function enrichPlayersWithPhotos(players = [], maxNewFetches = 30) {
+    if (!Array.isArray(players) || players.length === 0) return players;
+
+    const missing = players.filter(p => !p.imageId).slice(0, maxNewFetches);
+    const batchSize = 8;
+    for (let i = 0; i < missing.length; i += batchSize) {
+        const batch = missing.slice(i, i + batchSize);
+        await Promise.all(batch.map(async (p) => {
+            const wiki = await fetchPlayerWikiInfo(p.name);
+            if (wiki.imageUrl) {
+                p.imageId = wiki.imageUrl;
+                await Player.findOneAndUpdate(
+                    { id: String(p.id) },
+                    {
+                        $setOnInsert: { id: String(p.id), name: p.name, intlTeam: p.intlTeam || '' },
+                        $set: { imageId: wiki.imageUrl, lastUpdated: new Date() }
+                    },
+                    { upsert: true }
+                ).catch(() => {});
+            }
+        }));
+    }
+    return players;
+}
+
+async function getFemalePlayerSets() {
+    const archiveIndex = await getArchiveTeamPlayersIndex();
+    const femaleNames = new Set();
+    const maleNames = new Set();
+    for (const entry of archiveIndex.values()) {
+        const targetSet = entry.isFemale ? femaleNames : maleNames;
+        entry.players.forEach((pName) => {
+            if (pName) targetSet.add(pName.trim().toLowerCase());
+        });
+    }
+    return { femaleNames, maleNames };
+}
+
+function isPlayerFemale(player, femaleNames, maleNames) {
+    if (!player) return false;
+    const g = String(player.gender || '').toLowerCase();
+    if (g === 'female') return true;
+    if (g === 'male') return false;
+
+    const teamStr = String(player.intlTeam || player.teamName || '').toLowerCase();
+    if (/\b(women|wpl|wbbl)\b/i.test(teamStr)) return true;
+
+    const bio = String(player.bio || '').toLowerCase();
+    if (/\b(women's|woman cricketer|female cricketer|indian women|australia women|england women)\b/i.test(bio)) {
+        return true;
+    }
+
+    const idKey = String(player.id || '').trim().toLowerCase();
+    const nameKey = String(player.name || '').trim().toLowerCase();
+    if (femaleNames.has(idKey) || femaleNames.has(nameKey)) {
+        // Only treat as female if not explicitly in maleNames
+        if (!maleNames.has(idKey) && !maleNames.has(nameKey)) return true;
+    }
+    return false;
+}
+
 router.get('/teams/:teamId/players', async (req, res) => {
     try {
         const { teamId } = req.params;
-        console.log(`[API] Fetching players for team: ${teamId}`);
+        const cleanTeam = String(teamId || '').replace(/-/g, ' ').trim();
+        const wantsWomen = /\bwomen\b/i.test(cleanTeam);
+        const baseTeam = cleanTeam.replace(/\bwomen\b/gi, '').trim() || cleanTeam;
+        const escapedBase = baseTeam.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+        const teamExactRegex = wantsWomen
+            ? new RegExp(`^${escapedBase}\\s+women$`, 'i')
+            : new RegExp(`^${escapedBase}$`, 'i');
 
-        // Search across various possible fields (id, name, intlTeam)
-        let query = {
+        console.log(`[API] Fetching ${wantsWomen ? 'female' : 'male'} players for team: ${teamId}`);
+
+        const query = {
             $or: [
                 { id: teamId },
                 { teamId: teamId },
-                { intlTeam: teamId },
+                { intlTeam: teamExactRegex },
                 { 'stats.intlTeamId': teamId },
-                { 'stats.intlTeam': teamId }
+                { 'stats.intlTeam': teamExactRegex }
             ]
         };
-        const players = await Player.find(query);
-        res.json(players);
+
+        const [dbPlayers, historicalPlayers, { femaleNames, maleNames }] = await Promise.all([
+            Player.find(query).lean(),
+            getHistoricalPlayersForTeam(teamId),
+            getFemalePlayerSets()
+        ]);
+
+        const mergedById = new Map();
+        const addOrUpgrade = (p) => {
+            if (!p || !p.name) return;
+            const isFemale = isPlayerFemale(p, femaleNames, maleNames);
+            if (wantsWomen !== isFemale) return;
+
+            const key = String(p.id || p.name).trim().toLowerCase();
+            const existing = mergedById.get(key);
+            if (!existing) {
+                mergedById.set(key, p);
+            } else {
+                // Prefer fuller name (e.g. "Ajinkya Rahane" over "AM Rahane") and keep imageId/role
+                const betterName = (p.name.length > existing.name.length) ? p.name : existing.name;
+                mergedById.set(key, {
+                    ...existing,
+                    ...p,
+                    name: betterName,
+                    imageId: p.imageId || existing.imageId,
+                    role: p.role || existing.role || 'Squad Player'
+                });
+            }
+        };
+
+        (historicalPlayers || []).forEach(addOrUpgrade);
+        (dbPlayers || []).forEach(addOrUpgrade);
+
+        // Also deduplicate if two entries share the exact same full name (e.g. numeric id vs name id)
+        const mergedByName = new Map();
+        for (const p of mergedById.values()) {
+            const nKey = p.name.trim().toLowerCase();
+            const existing = mergedByName.get(nKey);
+            if (!existing) {
+                mergedByName.set(nKey, p);
+            } else {
+                mergedByName.set(nKey, {
+                    ...existing,
+                    ...p,
+                    imageId: p.imageId || existing.imageId,
+                    role: p.role || existing.role || 'Squad Player'
+                });
+            }
+        }
+
+        const sortedPlayers = Array.from(mergedByName.values()).sort((a, b) => (a.name || '').localeCompare(b.name || ''));
+        await enrichPlayersWithPhotos(sortedPlayers, 60);
+        res.json(sortedPlayers);
     } catch (err) {
         console.error("Error fetching local team players:", err);
         res.status(500).json({ error: "Internal Server Error" });
@@ -1211,9 +2150,97 @@ router.get('/teams/:teamId/players', async (req, res) => {
 
 router.get('/players/search', async (req, res) => {
     try {
-        const { query } = req.query;
+        const { query, gender } = req.query;
         if (!query) {
             return res.status(400).json({ message: "Search query is required" });
+        }
+        const genderFilter = (gender === 'male' || gender === 'female') ? gender : null;
+        const { femaleNames, maleNames } = await getFemalePlayerSets();
+
+        // Search local MongoDB Player collection first
+        const regex = new RegExp(query.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'i');
+        const localPlayersRaw = await Player.find({
+            $or: [{ name: regex }, { intlTeam: regex }]
+        }).limit(30).lean();
+
+        const localPlayersFiltered = genderFilter
+            ? localPlayersRaw.filter((p) => (genderFilter === 'female') === isPlayerFemale(p, femaleNames, maleNames))
+            : localPlayersRaw;
+
+        const dedupedLocalMap = new Map();
+        for (const p of localPlayersFiltered) {
+            const nKey = String(p.name || p.id || '').trim().toLowerCase();
+            if (!nKey) continue;
+            const existing = dedupedLocalMap.get(nKey);
+            if (!existing || (!existing.imageId && p.imageId)) {
+                dedupedLocalMap.set(nKey, p);
+            }
+        }
+        const localPlayers = Array.from(dedupedLocalMap.values());
+
+        if (localPlayers.length > 0) {
+            return res.json({
+                data: {
+                    player: localPlayers.slice(0, 20).map(p => ({
+                        id: p.id,
+                        name: p.name,
+                        teamName: p.intlTeam || '',
+                        faceImageId: p.imageId || ''
+                    }))
+                },
+                source: 'local-db'
+            });
+        }
+
+        // Search players across all historical MongoDB matches
+        const histDocs = await Score.find({ source: 'historical', 'json.info.players': { $exists: true } })
+            .select('json.info.players')
+            .lean();
+
+        const matchedPlayers = new Map();
+        histDocs.forEach(doc => {
+            Object.entries(doc.json?.info?.players || {}).forEach(([teamName, list]) => {
+                (Array.isArray(list) ? list : []).forEach(pName => {
+                    if (matchesPlayerName(pName, query) && !matchedPlayers.has(pName)) {
+                        const candidate = { id: pName, name: pName, teamName, faceImageId: '' };
+                        if (!genderFilter || (genderFilter === 'female') === isPlayerFemale(candidate, femaleNames, maleNames)) {
+                            matchedPlayers.set(pName, candidate);
+                        }
+                    }
+                });
+            });
+        });
+
+        const archiveIndex = await getArchiveTeamPlayersIndex();
+        archiveIndex.forEach(entry => {
+            if (genderFilter && (genderFilter === 'female') !== !!entry.isFemale) return;
+            entry.players.forEach(pName => {
+                if (matchesPlayerName(pName, query) && !matchedPlayers.has(pName)) {
+                    matchedPlayers.set(pName, {
+                        id: pName,
+                        name: pName,
+                        teamName: entry.teamName,
+                        faceImageId: ''
+                    });
+                }
+            });
+        });
+
+        if (matchedPlayers.size > 0 || !process.env.RAPIDAPI_HOST || !process.env.RAPIDAPI_KEY) {
+            const playerList = Array.from(matchedPlayers.values()).slice(0, 20).map(p => ({
+                ...p,
+                imageId: p.faceImageId || ''
+            }));
+            await enrichPlayersWithPhotos(playerList, 15);
+            return res.json({
+                data: {
+                    player: playerList.map(p => ({
+                        ...p,
+                        faceImageId: p.imageId || p.faceImageId || ''
+                    }))
+                },
+                source: 'historical-archive'
+            });
         }
 
         console.log(`[API] Searching players globally for: ${query}`);

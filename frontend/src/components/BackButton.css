@@ -1,54 +1,62 @@
+.back-button-bar {
+    width: 100%;
+    max-width: none;
+    margin: 0 0 16px 0;
+    padding: 12px 0 0 0;
+    display: flex;
+    justify-content: flex-start;
+    align-items: center;
+    box-sizing: border-box;
+}
+
 .back-button {
     display: inline-flex;
     align-items: center;
-    gap: 8px;
-    background-color: white;
-    /* Changed to white */
-    border: none;
-    color: #333;
-    /* Dark text for contrast */
-    font-size: 16px;
-    font-weight: 500;
+    gap: 6px;
+    background: transparent;
+    border: 1px solid #cbd5e1;
+    color: #334155;
+    font-size: 0.875rem;
+    font-weight: 600;
+    font-family: inherit;
     cursor: pointer;
-    padding: 8px 16px;
-    border-radius: 20px;
-    transition: all 0.2s ease;
-    box-shadow: 0 2px 5px rgba(0, 0, 0, 0.1);
-    /* Added slight shadow so it pops since it's white */
-
-    /* Fixed Positioning Below Navbar */
-    position: fixed;
-    top: 80px;
-    /* Adjust based on navbar height, approx 65-70px */
-    left: 20px;
-    z-index: 999;
+    padding: 7px 14px;
+    border-radius: 6px;
+    min-height: 36px;
+    transition: border-color 0.15s ease, color 0.15s ease, background-color 0.15s ease;
 }
 
 .back-button:hover {
-    background-color: #f0f0f0;
-    transform: translateX(-4px);
+    border-color: #15803d;
+    color: #15803d;
+    background-color: #f8fafc;
+}
+
+.back-button:focus-visible {
+    outline: 2px solid #15803d;
+    outline-offset: 2px;
 }
 
 .back-icon {
-    font-size: 18px;
-    line-height: 1;
+    width: 16px;
+    height: 16px;
+    flex-shrink: 0;
 }
 
-/* Base adjustment for pages using the back button to sit well */
+body.dark-theme .back-button {
+    color: #e2e8f0;
+    border-color: #334155;
+}
+
+body.dark-theme .back-button:hover {
+    color: #4ade80;
+    border-color: #4ade80;
+    background-color: #1e293b;
+}
+
 @media (max-width: 768px) {
-    .back-button {
-        font-size: 14px;
-        padding: 6px 14px;
-        top: 20px;
-        /* Mobile navbar is at the bottom, so we can place this right at the top */
-        left: 15px;
+    .back-button-bar {
+        padding: 0 16px;
+        margin-bottom: 12px;
     }
-}
-
-/* Spacer to prevent fixed button from overlapping page titles */
-.back-button-spacer {
-    display: block;
-    width: 100%;
-    height: 50px;
-    /* Offset roughly equal to button height + margin */
 }

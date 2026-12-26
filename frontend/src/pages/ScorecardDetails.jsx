@@ -1,9 +1,11 @@
 import React, { useEffect, useState } from 'react';
 import { useParams, Link } from 'react-router-dom';
-import { getMatchCenter, getScard, getTeamForMatch, getLocalScore } from '../api/cricapi';
+import { getLocalScore } from '../api/cricapi';
+import { getTeamFlagUrl } from '../utils/teamFlags';
 import BackButton from '../components/BackButton';
 import Loader from '../components/Loader';
 import FavoriteButton from '../components/FavoriteButton';
+import SportScoreAttribution from '../components/SportScoreAttribution';
 import './Css/ScorecardDetails.css';
 import './Css/home.css';
 
@@ -22,65 +24,24 @@ export default function ScorecardDetails() {
 
     // 2. Fetch Match Details
     useEffect(() => {
-        const fetchDetails = async () => {
+        let isMounted = true;
+
+        const fetchDetails = async (isBackground = false) => {
             try {
-                setLoading(true);
-                setError(null);
+                if (!isBackground) {
+                    setLoading(true);
+                    setError(null);
+                }
 
-                // Try fetching from Live API first
-                try {
-                    let infoResp;
-                    try {
-                        infoResp = await getMatchCenter(matchId);
-                    } catch (mcErr) {
-                        throw mcErr; // Re-throw to fall back to Local Historical DB
-                    }
+                // Fetch match details via Express backend (/api/scores/:matchId)
+                const localData = await getLocalScore(matchId);
+                if (!isMounted) return;
 
-                    let scardResp = null;
-                    try {
-                        scardResp = await getScard(matchId);
-                    } catch (scErr) {
-                        console.warn("Could not fetch scorecard, it might not be available yet.", scErr);
-                    }
+                if (!localData) {
+                    throw new Error("Match not found locally or remotely.");
+                }
 
-                    // Normalize match info
-                    const info = infoResp.data.matchInfo || infoResp.data;
-                    setMatchInfo(info);
-                    setScoreCard(scardResp?.data?.scoreCard || scardResp?.data?.scorecard || []);
-
-                    // Fetch Teams
-                    const t1 = get(info, 'team1');
-                    const t2 = get(info, 'team2');
-                    const t1Id = t1 ? (t1.teamId || t1.teamid) : null;
-                    const t2Id = t2 ? (t2.teamId || t2.teamid) : null;
-
-                    let t1Resp = null, t2Resp = null;
-                    try {
-                        if (t1Id) t1Resp = await getTeamForMatch(matchId, t1Id);
-                    } catch (e) { console.warn("Team 1 info failed", e); }
-
-                    try {
-                        if (t2Id) t2Resp = await getTeamForMatch(matchId, t2Id);
-                    } catch (e) { console.warn("Team 2 info failed", e); }
-
-                    setTeams({
-                        team1: t1Resp ? (t1Resp.data.team || t1Resp.data) : null,
-                        team2: t2Resp ? (t2Resp.data.team || t2Resp.data) : null
-                    });
-
-                } catch (apiErr) {
-                    console.warn("External API failed, trying local historical DB...", apiErr);
-
-                    // Fallback to Local Historical DB or Flat Cache
-                    console.log(`[DEBUG] Fetching local data for matchId: ${matchId} `);
-                    const localData = await getLocalScore(matchId);
-                    console.log("[DEBUG] Local Data Received:", localData);
-
-                    if (!localData) {
-                        throw new Error("Match not found locally or remotely.");
-                    }
-
-                    if (localData.json && (localData.json.info || localData.json.matchInfo)) {
+                if (localData.json && (localData.json.info || localData.json.matchInfo)) {
                         const json = localData.json;
 
                         // CASE 1: Historical Archive Format (from import)
@@ -176,60 +137,96 @@ export default function ScorecardDetails() {
                             else setScoreCard(sc); // List object doesn't have ball-by-ball, use reconstructed summary
                         }
                     } else {
-                        // B: Flat Cache (Live matches stored locally)
+                        // B: Flat Cache (Live / SportScore matches stored locally)
                         console.log("Using flat local cache for details");
                         const adaptedInfo = {
                             seriesName: localData.seriesName,
                             matchDesc: localData.matchDesc,
                             matchFormat: localData.matchFormat,
                             status: localData.status,
+                            startDate: localData.startDate,
                             venueInfo: { ground: localData.venue },
                             team1: {
                                 teamName: localData.team1?.name || "Team 1",
                                 teamSName: localData.team1?.shortName,
-                                imageId: localData.team1?.imageId
+                                imageId: localData.team1?.imageId,
+                                logo: localData.team1?.logo
                             },
                             team2: {
                                 teamName: localData.team2?.name || "Team 2",
                                 teamSName: localData.team2?.shortName,
-                                imageId: localData.team2?.imageId
+                                imageId: localData.team2?.imageId,
+                                logo: localData.team2?.logo
                             },
                             state: localData.state,
-                            source: 'local-flat'
+                            source: localData.source || 'local-flat',
+                            sportscoreData: localData.json || null
                         };
                         setMatchInfo(adaptedInfo);
                         
-                        // Reconstruct synthetic scorecard for live score display
-                        const sc = [];
-                        if (localData.team1?.score && localData.team1.score !== "Yet to bat") {
-                            sc.push({
-                                batteamname: localData.team1.name || "Team 1",
-                                score: localData.team1.score,
-                                wickets: '',
-                                overs: ''
-                            });
+                        // Use enriched player-by-player scoreCard if available, otherwise reconstruct team summary
+                        if (Array.isArray(localData.scoreCard) && localData.scoreCard.length > 0) {
+                            setScoreCard(localData.scoreCard);
+                            setTeams({ team1: null, team2: null });
+                        } else {
+                            const sc = [];
+                            const ssCricket = localData.json?.cricket;
+                            if (ssCricket) {
+                                if (ssCricket.home) {
+                                    sc.push({
+                                        batteamname: localData.team1?.name || 'Team 1',
+                                        score: ssCricket.home.runs ?? localData.team1?.score ?? 0,
+                                        wickets: ssCricket.home.wickets ?? '',
+                                        overs: ssCricket.home.overs ?? ''
+                                    });
+                                }
+                                if (ssCricket.away) {
+                                    sc.push({
+                                        batteamname: localData.team2?.name || 'Team 2',
+                                        score: ssCricket.away.runs ?? localData.team2?.score ?? 0,
+                                        wickets: ssCricket.away.wickets ?? '',
+                                        overs: ssCricket.away.overs ?? ''
+                                    });
+                                }
+                            } else {
+                                if (localData.team1?.score && localData.team1.score !== "Yet to bat") {
+                                    sc.push({
+                                        batteamname: localData.team1.name || "Team 1",
+                                        score: localData.team1.score,
+                                        wickets: '',
+                                        overs: ''
+                                    });
+                                }
+                                if (localData.team2?.score && localData.team2.score !== "Yet to bat") {
+                                    sc.push({
+                                        batteamname: localData.team2.name || "Team 2",
+                                        score: localData.team2.score,
+                                        wickets: '',
+                                        overs: ''
+                                    });
+                                }
+                            }
+                            setScoreCard(sc);
+                            setTeams({ team1: null, team2: null });
                         }
-                        if (localData.team2?.score && localData.team2.score !== "Yet to bat") {
-                            sc.push({
-                                batteamname: localData.team2.name || "Team 2",
-                                score: localData.team2.score,
-                                wickets: '',
-                                overs: ''
-                            });
-                        }
-                        setScoreCard(sc);
-                        setTeams({ team1: null, team2: null });
-                    }
                 }
             } catch (err) {
                 console.error("Error fetching match details:", err);
-                setError(`Failed to load match details: ${err.message} `);
+                if (isMounted && !isBackground) setError(`Failed to load match details: ${err.message}`);
             } finally {
-                setLoading(false);
+                if (isMounted && !isBackground) setLoading(false);
             }
         };
 
-        if (matchId) fetchDetails();
+        if (matchId) {
+            fetchDetails(false);
+            const intervalId = setInterval(() => fetchDetails(true), 30000);
+            return () => {
+                isMounted = false;
+                clearInterval(intervalId);
+            };
+        }
+        return () => { isMounted = false; };
     }, [matchId]);
 
     if (loading) return <Loader message="Loading Match Details..." />;
@@ -305,13 +302,18 @@ export default function ScorecardDetails() {
             short = nameMap[nameLower] || nameLower.substring(0, 3);
         }
 
-        // PRIORITY 1: Local High Quality Flag!
+        // PRIORITY 1: HD Team Flag / Local High Quality Flag
+        const hdFlag = getTeamFlagUrl(teamObj, teamName);
+        if (hdFlag) return hdFlag;
         if (short && TEAM_LOGOS[short]) return TEAM_LOGOS[short];
 
-        // PRIORITY 2: Cricbuzz External Image
+        // PRIORITY 2: SportScore Team Logo URL
+        if (teamObj?.logo) return teamObj.logo;
+
+        // PRIORITY 3: Cricbuzz External Image
         if (imgId) return `https://static.cricbuzz.com/a/img/v1/i1/c${imgId}/i.jpg`;
 
-        // PRIORITY 3: Fallback generic
+        // PRIORITY 4: Fallback generic
         return teamObj?.image || null;
     };
 
@@ -324,7 +326,7 @@ export default function ScorecardDetails() {
     }
 
     const venue = get(matchInfo, 'venueInfo');
-    const venueText = venue ? `${venue.ground || ''}, ${venue.city || ''}` : "Venue not available";
+    const venueText = venue ? ([venue.ground, venue.city].filter(Boolean).join(', ') || "Venue not available") : "Venue not available";
 
     // Additional Info
     const toss = get(matchInfo, 'tossResults');
@@ -345,8 +347,8 @@ export default function ScorecardDetails() {
     return (
         <div className="scorecard-details-container">
             <BackButton />
-            <div className="match-header" style={{ position: 'relative' }}>
-                <div style={{ position: 'absolute', top: '15px', right: '15px' }}>
+            <div className="match-header">
+                <div style={{ display: 'flex', justifyContent: 'flex-end', marginBottom: '10px' }}>
                     <FavoriteButton
                         type="scorecard"
                         itemId={matchId}
@@ -370,6 +372,11 @@ export default function ScorecardDetails() {
                             </div>
                         )}
                         <h2 className="team-name-large">{t1Name}</h2>
+                        {(() => {
+                            const matchedInn = (scoreCard || []).find(sc => (sc.batTeamDetails?.batTeamName || sc.batteamname || '').toLowerCase() === t1Name.toLowerCase()) || scoreCard?.[0];
+                            const s1 = team1Obj?.score || (matchedInn ? `${matchedInn.scoreDetails?.runs ?? matchedInn.score ?? ''}${(matchedInn.scoreDetails?.wickets ?? matchedInn.wickets) !== '' && (matchedInn.scoreDetails?.wickets ?? matchedInn.wickets) !== undefined ? `/${matchedInn.scoreDetails?.wickets ?? matchedInn.wickets}` : ''}` : '');
+                            return s1 && s1 !== '-' ? <div className="team-header-score" style={{ fontSize: '1.25rem', fontWeight: 800, color: '#15803d', marginTop: '6px', fontVariantNumeric: 'tabular-nums' }}>{s1}</div> : null;
+                        })()}
                     </div>
 
                     <div className="vs-badge">VS</div>
@@ -389,6 +396,11 @@ export default function ScorecardDetails() {
                             </div>
                         )}
                         <h2 className="team-name-large">{t2Name}</h2>
+                        {(() => {
+                            const matchedInn = (scoreCard || []).find(sc => (sc.batTeamDetails?.batTeamName || sc.batteamname || '').toLowerCase() === t2Name.toLowerCase()) || scoreCard?.[1];
+                            const s2 = team2Obj?.score || (matchedInn ? `${matchedInn.scoreDetails?.runs ?? matchedInn.score ?? ''}${(matchedInn.scoreDetails?.wickets ?? matchedInn.wickets) !== '' && (matchedInn.scoreDetails?.wickets ?? matchedInn.wickets) !== undefined ? `/${matchedInn.scoreDetails?.wickets ?? matchedInn.wickets}` : ''}` : '');
+                            return s2 && s2 !== '-' ? <div className="team-header-score" style={{ fontSize: '1.25rem', fontWeight: 800, color: '#15803d', marginTop: '6px', fontVariantNumeric: 'tabular-nums' }}>{s2}</div> : null;
+                        })()}
                     </div>
                 </div>
 
@@ -446,12 +458,55 @@ export default function ScorecardDetails() {
                             {scoreCard.map((inning, idx) => (
                                 <LiveInningTable key={idx} inning={inning} playerMap={playerMap} />
                             ))}
+                            {scoreCard.length === 1 && (() => {
+                                const firstBatTeam = (scoreCard[0].batTeamDetails?.batTeamName || scoreCard[0].batteamname || '').toLowerCase();
+                                const fieldingTeamName = firstBatTeam === t1Name.toLowerCase() ? t2Name : t1Name;
+                                const activeBowlers = scoreCard[0].bowler || [];
+                                return (
+                                    <div className="scorecard-table-container">
+                                        <div className="inning-header">
+                                            <h4>{fieldingTeamName}</h4>
+                                            <span>Fielding · Yet to Bat</span>
+                                        </div>
+                                        {activeBowlers.length > 0 ? (
+                                            <table className="scorecard-table">
+                                                <thead>
+                                                    <tr>
+                                                        <th>Bowler</th><th>O</th><th>M</th><th>R</th><th>W</th><th>Econ</th>
+                                                    </tr>
+                                                </thead>
+                                                <tbody>
+                                                    {activeBowlers.map((b, i) => (
+                                                        <tr key={i}>
+                                                            <td>{b.name}</td>
+                                                            <td>{b.overs}</td>
+                                                            <td>{b.maidens}</td>
+                                                            <td>{b.runs}</td>
+                                                            <td style={{ fontWeight: 'bold' }}>{b.wickets}</td>
+                                                            <td>{b.economy}</td>
+                                                        </tr>
+                                                    ))}
+                                                </tbody>
+                                            </table>
+                                        ) : (
+                                            <div style={{ padding: '14px 18px', fontSize: '0.92rem', color: '#64748b' }}>
+                                                {fieldingTeamName} is currently fielding and yet to bat.
+                                            </div>
+                                        )}
+                                    </div>
+                                );
+                            })()}
                         </div>
                     ) : (
                         <p className="no-data">Scorecard unavailable or match not started.</p>
                     )
                 )}
+
+                {matchInfo?.sportscoreData && (
+                    <SportScoreMatchExtras data={matchInfo.sportscoreData} team1Name={t1Name} team2Name={t2Name} />
+                )}
             </div>
+            {String(matchId).startsWith('sportscore-') && <SportScoreAttribution />}
         </div>
     );
 };
@@ -508,37 +563,41 @@ const LiveInningTable = ({ inning, playerMap }) => {
                     </tbody>
                 </table>
 
-                <h5 className="bowling-header">Bowling</h5>
-                <table className="scorecard-table">
-                    <thead>
-                        <tr>
-                            <th>⚾ Bowler</th><th>O</th><th>M</th><th>R</th><th>W</th><th>Econ</th>
-                        </tr>
-                    </thead>
-                    <tbody>
-                        {inning.bowler && inning.bowler.map((b, i) => {
-                            const pId = playerMap && playerMap[b.name];
-                            return (
-                                <tr key={i}>
-                                    <td>
-                                        {pId ? (
-                                            <Link to={`/players/${pId}?name=${encodeURIComponent(b.name)}`} className="bowler-name-link">
-                                                {b.name}
-                                            </Link>
-                                        ) : b.name}
-                                    </td>
-                                    <td>{b.overs}</td><td>{b.maidens}</td><td>{b.runs}</td><td style={{ fontWeight: 'bold' }}>{b.wickets}</td><td>{b.economy}</td>
+                {inning.bowler && inning.bowler.length > 0 && (
+                    <>
+                        <h5 className="bowling-header">Bowling</h5>
+                        <table className="scorecard-table">
+                            <thead>
+                                <tr>
+                                    <th>⚾ Bowler</th><th>O</th><th>M</th><th>R</th><th>W</th><th>Econ</th>
                                 </tr>
-                            );
-                        })}
-                    </tbody>
-                </table>
+                            </thead>
+                            <tbody>
+                                {inning.bowler.map((b, i) => {
+                                    const pId = playerMap && playerMap[b.name];
+                                    return (
+                                        <tr key={i}>
+                                            <td>
+                                                {pId ? (
+                                                    <Link to={`/players/${pId}?name=${encodeURIComponent(b.name)}`} className="bowler-name-link">
+                                                        {b.name}
+                                                    </Link>
+                                                ) : b.name}
+                                            </td>
+                                            <td>{b.overs}</td><td>{b.maidens}</td><td>{b.runs}</td><td style={{ fontWeight: 'bold' }}>{b.wickets}</td><td>{b.economy}</td>
+                                        </tr>
+                                    );
+                                })}
+                            </tbody>
+                        </table>
+                    </>
+                )}
             </div>
         );
     }
 
     // Historical Format Check (with overs array)
-    if (inning.overs && inning.overs.length > 0) {
+    if (Array.isArray(inning.overs) && inning.overs.length > 0) {
         const { batters, bowlers } = processInningData(inning);
         return (
             <div className="scorecard-table-container">
@@ -606,26 +665,31 @@ const LiveInningTable = ({ inning, playerMap }) => {
         );
     }
 
-    // Default Summary View (for Live with no details)
+    // Default Summary View (for Live with no player-by-player details)
+    const numericRuns = parseFloat(runs);
+    const numericOvers = parseFloat(overs);
+    const runRate = (!isNaN(numericRuns) && !isNaN(numericOvers) && numericOvers > 0)
+        ? (numericRuns / numericOvers).toFixed(2)
+        : null;
+
     return (
         <div className="scorecard-table-container">
             <div className="inning-header">
                 <h4>{batTeam}</h4>
-                <span>
+                <span style={{ fontVariantNumeric: 'tabular-nums', fontWeight: 700 }}>
                     {runs}
-                    {wickets && wickets !== '0' && wickets !== 0 && `/${wickets}`}
+                    {wickets !== '' && wickets !== undefined && wickets !== null && wickets !== '0' && wickets !== 0 && `/${wickets}`}
                     {overs && overs !== '0' && overs !== 0 && ` (${overs} ov)`}
                 </span>
             </div>
-            <table className="scorecard-table">
-                <tbody>
-                    <tr>
-                        <td colSpan="4" style={{ textAlign: 'center', color: '#888', fontStyle: 'italic', padding: '20px' }}>
-                            Detailed scorecard not available for this inning.
-                        </td>
-                    </tr>
-                </tbody>
-            </table>
+            <div style={{ padding: '14px 18px', display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '12px', fontSize: '0.92rem', color: '#475569' }}>
+                <span><strong>Total:</strong> {runs}{wickets !== '' && wickets !== undefined && wickets !== null ? `/${wickets}` : ''}</span>
+                {overs ? <span><strong>Overs:</strong> {overs}</span> : null}
+                {runRate ? <span><strong>Run Rate:</strong> {runRate}</span> : null}
+                <span style={{ fontSize: '0.84rem', color: '#64748b' }}>
+                    Player-by-player batting &amp; bowling figures are not provided by the live feed for this fixture.
+                </span>
+            </div>
         </div>
     );
 };
@@ -819,6 +883,78 @@ const DetailedInning = ({ inning, index }) => {
                     ))}
                 </tbody>
             </table>
+        </div>
+    );
+};
+
+const SportScoreMatchExtras = ({ data, team1Name, team2Name }) => {
+    const incidents = Array.isArray(data?.incidents) ? data.incidents : [];
+    const stats = Array.isArray(data?.stats) ? data.stats : [];
+    const lineups = data?.lineups;
+
+    const hasExtras = incidents.length > 0 || stats.length > 0 || (lineups && (lineups.home?.length > 0 || lineups.away?.length > 0));
+    if (!hasExtras) {
+        return null;
+    }
+
+    return (
+        <div style={{ marginTop: '24px' }}>
+            {incidents.length > 0 && (
+                <div className="scorecard-table-container" style={{ marginBottom: '20px' }}>
+                    <div className="inning-header">
+                        <h4>Match Timeline &amp; Incidents</h4>
+                    </div>
+                    <div style={{ padding: '12px 16px' }}>
+                        {incidents.map((inc, idx) => (
+                            <div key={idx} style={{ padding: '6px 0', borderBottom: '1px solid #e2e8f0', fontSize: '0.9rem' }}>
+                                <strong>{inc.time ? `${inc.time}' ` : ''}</strong>
+                                <span>{inc.text || inc.type || JSON.stringify(inc)}</span>
+                            </div>
+                        ))}
+                    </div>
+                </div>
+            )}
+
+            {stats.length > 0 && (
+                <div className="scorecard-table-container" style={{ marginBottom: '20px' }}>
+                    <div className="inning-header">
+                        <h4>Match Stats</h4>
+                    </div>
+                    <table className="scorecard-table">
+                        <tbody>
+                            {stats.map((st, idx) => (
+                                <tr key={idx}>
+                                    <td>{st.home ?? '-'}</td>
+                                    <td style={{ textAlign: 'center', fontWeight: 600 }}>{st.name || st.type || 'Stat'}</td>
+                                    <td style={{ textAlign: 'right' }}>{st.away ?? '-'}</td>
+                                </tr>
+                            ))}
+                        </tbody>
+                    </table>
+                </div>
+            )}
+
+            {lineups && (lineups.home?.length > 0 || lineups.away?.length > 0) && (
+                <div className="scorecard-table-container" style={{ marginBottom: '20px' }}>
+                    <div className="inning-header">
+                        <h4>Playing Lineups</h4>
+                    </div>
+                    <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '16px', padding: '12px 16px' }}>
+                        <div>
+                            <h5 style={{ marginBottom: '8px' }}>{team1Name}</h5>
+                            {(lineups.home || []).map((p, i) => (
+                                <div key={i} style={{ fontSize: '0.9rem', padding: '3px 0' }}>{p.name || p}</div>
+                            ))}
+                        </div>
+                        <div>
+                            <h5 style={{ marginBottom: '8px' }}>{team2Name}</h5>
+                            {(lineups.away || []).map((p, i) => (
+                                <div key={i} style={{ fontSize: '0.9rem', padding: '3px 0' }}>{p.name || p}</div>
+                            ))}
+                        </div>
+                    </div>
+                </div>
+            )}
         </div>
     );
 };
