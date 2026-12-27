@@ -5,7 +5,6 @@ import { getHybridMatches, getAllLocalMatches, getHybridNews } from '../api/cric
 import { getNewsImage } from '../utils/images';
 import { isMajorMatch, getTeamFlagUrl, getTeamInitials } from '../utils/teamFlags';
 import Loader from '../components/Loader';
-import SportScoreAttribution from '../components/SportScoreAttribution';
 // import { getHybridNews } from '../api/cricapi';
 export default function Home() {
     const [matches, setMatches] = useState([]);
@@ -278,9 +277,6 @@ export default function Home() {
                 ) : (
                     <div className="scorecard">{matchError || 'No live matches currently.'}</div>
                 )}
-            </div>
-            <div style={{ padding: '0 5%' }}>
-                <SportScoreAttribution />
             </div>
 
             <div className="heading">

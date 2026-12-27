@@ -8,10 +8,19 @@ const cors = require("cors");
 const startScheduler = require("./jobs/scheduler");
 
 const app = express();
+app.disable("x-powered-by");
+
+// Security headers
+app.use((req, res, next) => {
+    res.setHeader("X-Content-Type-Options", "nosniff");
+    res.setHeader("X-Frame-Options", "DENY");
+    res.setHeader("Referrer-Policy", "strict-origin-when-cross-origin");
+    next();
+});
 
 // Middleware
 app.use(cors());
-app.use(express.json());
+app.use(express.json({ limit: "2mb" }));
 
 // MongoDB Connection (cached for Vercel serverless reuse)
 let cached = global.__criczoneMongoose;

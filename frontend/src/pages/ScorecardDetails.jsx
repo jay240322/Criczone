@@ -5,7 +5,6 @@ import { getTeamFlagUrl } from '../utils/teamFlags';
 import BackButton from '../components/BackButton';
 import Loader from '../components/Loader';
 import FavoriteButton from '../components/FavoriteButton';
-import SportScoreAttribution from '../components/SportScoreAttribution';
 import './Css/ScorecardDetails.css';
 import './Css/home.css';
 
@@ -508,7 +507,6 @@ export default function ScorecardDetails() {
                     <SportScoreMatchExtras data={matchInfo.sportscoreData} team1Name={t1Name} team2Name={t2Name} />
                 )}
             </div>
-            {String(matchId).startsWith('sportscore-') && <SportScoreAttribution />}
         </div>
     );
 };

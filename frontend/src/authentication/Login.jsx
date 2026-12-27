@@ -7,8 +7,7 @@ import {
     signInWithRedirect,
     getRedirectResult,
     sendPasswordResetEmail,
-    onAuthStateChanged,
-    signOut
+    onAuthStateChanged
 } from 'firebase/auth';
 import cricapi from '../api/cricapi';
 import { useGuestAccess } from '../context/GuestAccessContext';
@@ -33,7 +32,6 @@ export default function Login() {
     const [infoMsg, setInfoMsg] = useState('');
     const [loading, setLoading] = useState(false);
     const [googleLoading, setGoogleLoading] = useState(false);
-    const [currentUser, setCurrentUser] = useState(null);
     const { guestExpired, startGuestSession, clearGuestSession } = useGuestAccess();
     const navigate = useNavigate();
 
@@ -43,25 +41,29 @@ export default function Login() {
         getRedirectResult(auth)
             .then(async (result) => {
                 if (result?.user && active) {
+                    clearGuestSession();
                     const username = result.user.displayName || result.user.email?.split('@')[0] || 'User';
                     localStorage.setItem('criczone_username', username);
                     await cricapi.syncUserToDB(result.user);
-                    navigate('/home');
+                    navigate('/home', { replace: true });
                 }
             })
             .catch((err) => {
-                if (active) setError(err.message);
+                if (active) setError(getAuthErrorMessage(err, 'Google sign-in failed.'));
             });
 
         const unsubscribe = onAuthStateChanged(auth, (user) => {
-            if (active) setCurrentUser(user || null);
+            if (active && user) {
+                clearGuestSession();
+                navigate('/home', { replace: true });
+            }
         });
 
         return () => {
             active = false;
             unsubscribe();
         };
-    }, [navigate]);
+    }, [navigate, clearGuestSession]);
 
     const handleLogin = async (e) => {
         e.preventDefault();
@@ -74,7 +76,7 @@ export default function Login() {
             const username = userCredential.user.displayName || email.split('@')[0];
             localStorage.setItem('criczone_username', username);
             await cricapi.syncUserToDB(userCredential.user);
-            navigate('/home');
+            navigate('/home', { replace: true });
         } catch (err) {
             console.error("Login Error:", err);
             setError(getAuthErrorMessage(err, 'Unable to sign in. Please check your email and password.'));
@@ -94,7 +96,7 @@ export default function Login() {
             const username = user.displayName || user.email?.split('@')[0] || 'User';
             localStorage.setItem('criczone_username', username);
             await cricapi.syncUserToDB(user);
-            navigate('/home');
+            navigate('/home', { replace: true });
         } catch (err) {
             if (err.code === 'auth/popup-blocked' || err.code === 'auth/cancelled-popup-request') {
                 try {
@@ -123,7 +125,7 @@ export default function Login() {
             await sendPasswordResetEmail(auth, email.trim());
             setInfoMsg('Password reset link sent to your email.');
         } catch (err) {
-            setError(err.message || 'Could not send password reset email.');
+            setError(getAuthErrorMessage(err, 'Could not send password reset email.'));
         }
     };
 
@@ -131,32 +133,13 @@ export default function Login() {
         <div className="auth-container">
             <div className="auth-card">
                 <div className="auth-top-link">
-                    <Link to="/home">Back to CricZone</Link>
+                    <Link to="/">Back to CricZone</Link>
                 </div>
 
                 <div className="auth-header">
                     <h2>Sign in to CricZone</h2>
                     <p>Use your Google account or email to track live matches and favorites</p>
                 </div>
-
-                {currentUser && (
-                    <div className="auth-info-message" style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
-                        <span>Signed in as <strong>{currentUser.email || currentUser.displayName}</strong></span>
-                        <div style={{ display: 'flex', justifyContent: 'center', gap: '10px', flexWrap: 'wrap' }}>
-                            <button type="button" className="forgot-password-btn" onClick={() => navigate('/home')}>
-                                Continue to Live Scores
-                            </button>
-                            <button
-                                type="button"
-                                className="forgot-password-btn"
-                                style={{ color: '#b91c1c' }}
-                                onClick={() => signOut(auth)}
-                            >
-                                Sign out / Switch account
-                            </button>
-                        </div>
-                    </div>
-                )}
 
                 {error && <div className="auth-error-message" role="alert">{error}</div>}
                 {infoMsg && <div className="auth-info-message" role="status">{infoMsg}</div>}
@@ -219,29 +202,27 @@ export default function Login() {
                     </button>
                 </form>
 
-                {!currentUser && (
-                    <div className="guest-access-box">
-                        <button
-                            type="button"
-                            className="guest-access-btn"
-                            disabled={guestExpired}
-                            onClick={() => {
-                                setError('');
-                                const allowed = startGuestSession();
-                                if (allowed) {
-                                    navigate('/home');
-                                } else {
-                                    setError('Your 1-minute guest preview has already ended. Please sign in or create an account.');
-                                }
-                            }}
-                        >
-                            {guestExpired ? 'Guest preview ended' : 'Continue as Guest (1-min preview)'}
-                        </button>
-                        <p className="guest-access-hint">
-                            Guests can view live scores, schedules, and news. Favorites require an account.
-                        </p>
-                    </div>
-                )}
+                <div className="guest-access-box">
+                    <button
+                        type="button"
+                        className="guest-access-btn"
+                        disabled={guestExpired}
+                        onClick={() => {
+                            setError('');
+                            const allowed = startGuestSession();
+                            if (allowed) {
+                                navigate('/home', { replace: true });
+                            } else {
+                                setError('Your 1-minute guest preview has already ended. Please sign in or create an account.');
+                            }
+                        }}
+                    >
+                        {guestExpired ? 'Guest preview ended' : 'Continue as Guest (1-min preview)'}
+                    </button>
+                    <p className="guest-access-hint">
+                        Guests can view live scores, schedules, and news. Favorites require an account.
+                    </p>
+                </div>
 
                 <div className="auth-footer">
                     <p>New to CricZone? <Link to="/signup">Create new account</Link></p>

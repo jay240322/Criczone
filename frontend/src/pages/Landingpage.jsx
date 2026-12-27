@@ -248,16 +248,56 @@ export default function LandingPage() {
                         </Link>
                     </div>
                 </section>
+                <section className="landing-faq" aria-label="Frequently asked questions">
+                    <h2>Frequently Asked Questions</h2>
+                    <div className="faq-list">
+                        <details className="faq-item">
+                            <summary>What can I see in Guest Preview before creating an account?</summary>
+                            <p>
+                                Guests get a 1-minute preview to browse live scores, schedules, rankings, news, and match scorecards.
+                                Saving favorites and editing a profile require a free CricZone account.
+                            </p>
+                        </details>
+                        <details className="faq-item">
+                            <summary>How do I save favorite players, matches, and videos?</summary>
+                            <p>
+                                Sign in with Google or email, open any player profile, video, or match scorecard, and select Add to favourite.
+                                Your saved items appear inside your dashboard across devices.
+                            </p>
+                        </details>
+                        <details className="faq-item">
+                            <summary>Do past matches include full scores and results?</summary>
+                            <p>
+                                Completed matches display recorded innings totals, overs, match results, and over-by-over run breakdowns.
+                                Full player-by-player batting and bowling tables appear whenever available in the live or archive data feed.
+                            </p>
+                        </details>
+                        <details className="faq-item">
+                            <summary>Where do live scores and fixtures come from?</summary>
+                            <p>
+                                Live scores and fixtures are powered by SportScore, alongside CricZone&apos;s match archive and news feeds.
+                            </p>
+                        </details>
+                    </div>
+                </section>
             </main>
 
             <footer className="landing-footer">
-                <div className="footer-top">
-                    <p>&copy; 2026 CricZone. Created by Jay, Sumit, and Shubham.</p>
-                    <div className="footer-links">
+                <div className="footer-grid">
+                    <div className="footer-brand-col">
+                        <Link to="/" className="footer-brand-link">CricZone</Link>
+                        <p>Live cricket scores, match schedules, scorecards, rankings, and cricket news.</p>
+                        <p className="footer-copy">&copy; 2026 CricZone. Created by Jay, Sumit, and Shubham.</p>
+                    </div>
+                    <div className="footer-nav-col">
+                        <h3>Explore</h3>
                         <Link to="/livescore">Live Scores</Link>
                         <Link to="/schedule">Schedule</Link>
                         <Link to="/news">News</Link>
                         <Link to="/rankings">Rankings</Link>
+                    </div>
+                    <div className="footer-nav-col">
+                        <h3>Account</h3>
                         <Link to="/login">Sign in</Link>
                         <Link to="/signup">Create account</Link>
                     </div>

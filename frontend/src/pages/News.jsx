@@ -33,6 +33,7 @@ export default function News() {
                 };
             });
 
+            normalized.sort((a, b) => (Number(b.pubTime) || 0) - (Number(a.pubTime) || 0));
             setNewsList(normalized);
             setError(null);
         } catch (err) {

@@ -1,12 +1,11 @@
 import React, { useEffect, useState } from 'react';
 import { useParams, useLocation, Link } from 'react-router-dom';
 
-import { getTeamSchedule, getTeamResults, getTeamNews, getTeamPlayers, getImageUrl } from '../api/cricapi';
+import { getTeamSchedule, getTeamResults, getTeamNews, getHybridNews, getTeamPlayers, getImageUrl } from '../api/cricapi';
 import { getNewsImage } from '../utils/images';
 import { getTeamFlagUrl, getTeamInitials } from '../utils/teamFlags';
 import BackButton from '../components/BackButton';
 import Loader from '../components/Loader';
-import SportScoreAttribution from '../components/SportScoreAttribution';
 import './Css/teams.css'; // Reusing teams css for base styles, might need specific ones
 
 export default function TeamDetail() {
@@ -38,15 +37,34 @@ export default function TeamDetail() {
                         break;
                     case 'news':
                         response = await getTeamNews(teamLookupKey);
-                        if (response.data && response.data.storyList) {
+                        {
                             const wantsWomen = /\bwomen\b/i.test(teamLookupKey);
                             const womenPattern = /\b(women|women's|womens|wpl|wbbl)\b/i;
-                            response.data.storyList = response.data.storyList.filter(item => {
-                                if (!item.story) return false;
+                            const rawList = (response?.data?.storyList || []).filter((item) => {
+                                if (!item?.story) return false;
                                 const text = `${item.story.hline || ''} ${item.story.headline || ''} ${item.story.intro || ''}`;
-                                const isWomenStory = womenPattern.test(text);
-                                return wantsWomen ? isWomenStory : !isWomenStory;
+                                return wantsWomen ? womenPattern.test(text) : !womenPattern.test(text);
                             });
+
+                            const merged = [...rawList];
+                            if (merged.length < 9) {
+                                const fallbackResp = await getHybridNews().catch(() => null);
+                                const existingIds = new Set(merged.map((i) => String(i.story?.id || i.story?.hline || '')));
+                                (fallbackResp?.data?.storyList || []).forEach((item) => {
+                                    const s = item?.story;
+                                    if (!s) return;
+                                    const key = String(s.id || s.hline || '');
+                                    if (existingIds.has(key)) return;
+                                    existingIds.add(key);
+                                    merged.push({ story: s });
+                                });
+                            }
+
+                            merged.sort((a, b) => (Number(b.story?.pubTime) || 0) - (Number(a.story?.pubTime) || 0));
+                            response = {
+                                ...response,
+                                data: { ...(response?.data || {}), storyList: merged.slice(0, Math.max(9, merged.length)) }
+                            };
                         }
                         break;
                     case 'players':
@@ -113,23 +131,30 @@ export default function TeamDetail() {
                                         const match = item.matchInfo || item;
                                         if (!match) return null;
 
-                                        return (
-                                            <div key={match.matchId || mIdx} className="match-card">
-                                                <div className="match-info-left">
-                                                    <div className="series-name">{match.seriesName}</div>
-                                                    <div className="match-title">
-                                                        {match.team1?.teamName} {match.team1?.score ? `(${match.team1.score})` : ''} vs {match.team2?.teamName} {match.team2?.score ? `(${match.team2.score})` : ''}
-                                                    </div>
-                                                    <div className="match-venue">{[match.venueInfo?.ground, match.venueInfo?.city].filter(Boolean).join(', ')}</div>
-                                                    <div className="match-status" style={{ color: match.state === 'Complete' ? '#388e3c' : '#f57c00' }}>
-                                                        {match.status || match.matchDesc}
-                                                    </div>
+                                        const cardContent = (
+                                            <div className="match-info-left">
+                                                <div className="series-name">{match.seriesName}</div>
+                                                <div className="match-title">
+                                                    {match.team1?.teamName} {match.team1?.score ? `(${match.team1.score})` : ''} vs {match.team2?.teamName} {match.team2?.score ? `(${match.team2.score})` : ''}
                                                 </div>
-                                                {match.matchId && (
-                                                    <Link to={`/scorecard/${match.matchId}`} style={{ fontSize: '0.85rem', fontWeight: 600, color: '#2563eb', textDecoration: 'none', alignSelf: 'center' }}>
-                                                        Details →
-                                                    </Link>
-                                                )}
+                                                <div className="match-status" style={{ color: match.state === 'Complete' ? '#15803d' : '#b45309' }}>
+                                                    {match.status || match.matchDesc}
+                                                </div>
+                                            </div>
+                                        );
+
+                                        return match.matchId ? (
+                                            <Link
+                                                key={match.matchId || mIdx}
+                                                to={`/scorecard/${match.matchId}`}
+                                                className="match-card"
+                                                style={{ textDecoration: 'none', color: 'inherit', cursor: 'pointer' }}
+                                            >
+                                                {cardContent}
+                                            </Link>
+                                        ) : (
+                                            <div key={mIdx} className="match-card">
+                                                {cardContent}
                                             </div>
                                         );
                                     })}
@@ -269,7 +294,6 @@ export default function TeamDetail() {
                 <div className="team-content-area">
                     {renderContent()}
                 </div>
-                <SportScoreAttribution />
             </div>
         </div>
     );

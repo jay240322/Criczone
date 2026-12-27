@@ -1,6 +1,6 @@
 import React, { useEffect } from 'react';
 import './App.css';
-import { BrowserRouter as Router, Routes, Route, useLocation } from 'react-router-dom';
+import { BrowserRouter as Router, Routes, Route, Navigate, useLocation } from 'react-router-dom';
 import Navbar from './components/Navbar';
 import Home from './pages/Home';
 import News from './pages/News';
@@ -21,6 +21,16 @@ import Signup from './authentication/Signup';
 import AdminPanel from './pages/AdminPanel';
 import { GuestAccessProvider, useGuestAccess } from './context/GuestAccessContext';
 import GuestExpiryModal from './components/GuestExpiryModal';
+import SportScoreAttribution from './components/SportScoreAttribution';
+
+function AppGuard({ children }) {
+  const { currentUser, authReady, isGuest, guestExpired } = useGuestAccess();
+  if (!authReady) return null;
+  if (!currentUser && !isGuest && !guestExpired) {
+    return <Navigate to="/login" replace />;
+  }
+  return children;
+}
 
 function AppContent() {
   const location = useLocation();
@@ -28,32 +38,41 @@ function AppContent() {
   const isLandingPage = location.pathname === '/';
   const isAuthPage = location.pathname === '/login' || location.pathname === '/signup';
   const isAdminPage = location.pathname === '/admin@criczone';
-  const showGuestBlocker = guestExpired && !isLandingPage && !isAuthPage && !isAdminPage;
+  const showShell = !isLandingPage && !isAuthPage && !isAdminPage;
+  const showGuestBlocker = guestExpired && showShell;
 
   return (
-    <>
-      {(!isLandingPage && !isAuthPage && !isAdminPage) && <Navbar />}
+    <div style={{ minHeight: '100vh', display: 'flex', flexDirection: 'column' }}>
+      {showShell && <Navbar />}
       <GuestExpiryModal open={showGuestBlocker} />
-      <Routes>
-        <Route path="/" element={<LandingPage />} />
-        <Route path="/home" element={<Home />} />
-        <Route path="/livescore" element={<LiveScore />} />
-        <Route path="/news" element={<News />} />
-        <Route path="/topics" element={<Topics />} />
-        <Route path="/schedule" element={<Schedule />} />
-        <Route path="/teams" element={<Teams />} />
-        <Route path="/teams/:id" element={<TeamDetail />} />
-        <Route path="/players/:id" element={<PlayerDetail />} />
-        <Route path="/news/:id" element={<NewsDetailed />} />
-        <Route path="/rankings" element={<Rankings />} />
-        <Route path="/scorecard/:matchId" element={<ScorecardDetails />} />
-        <Route path="/videos" element={<Videos />} />
-        <Route path="/dashboard" element={<UserDashboard />} />
-        <Route path="/login" element={<Login />} />
-        <Route path="/signup" element={<Signup />} />
-        <Route path="/admin@criczone" element={<AdminPanel />} />
-      </Routes>
-    </>
+      <div style={{ flex: 1 }}>
+        <Routes>
+          <Route path="/" element={<LandingPage />} />
+          <Route path="/login" element={<Login />} />
+          <Route path="/signup" element={<Signup />} />
+          <Route path="/admin@criczone" element={<AdminPanel />} />
+
+          <Route path="/home" element={<AppGuard><Home /></AppGuard>} />
+          <Route path="/livescore" element={<AppGuard><LiveScore /></AppGuard>} />
+          <Route path="/news" element={<AppGuard><News /></AppGuard>} />
+          <Route path="/topics" element={<AppGuard><Topics /></AppGuard>} />
+          <Route path="/schedule" element={<AppGuard><Schedule /></AppGuard>} />
+          <Route path="/teams" element={<AppGuard><Teams /></AppGuard>} />
+          <Route path="/teams/:id" element={<AppGuard><TeamDetail /></AppGuard>} />
+          <Route path="/players/:id" element={<AppGuard><PlayerDetail /></AppGuard>} />
+          <Route path="/news/:id" element={<AppGuard><NewsDetailed /></AppGuard>} />
+          <Route path="/rankings" element={<AppGuard><Rankings /></AppGuard>} />
+          <Route path="/scorecard/:matchId" element={<AppGuard><ScorecardDetails /></AppGuard>} />
+          <Route path="/videos" element={<AppGuard><Videos /></AppGuard>} />
+          <Route path="/dashboard" element={<AppGuard><UserDashboard /></AppGuard>} />
+        </Routes>
+      </div>
+      {showShell && (
+        <footer style={{ padding: '12px 16px 80px', borderTop: '1px solid #e2e8f0', marginTop: '24px' }}>
+          <SportScoreAttribution />
+        </footer>
+      )}
+    </div>
   );
 }
 

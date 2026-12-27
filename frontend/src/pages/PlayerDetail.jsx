@@ -4,6 +4,7 @@ import { getPlayerStats, getImageUrl } from '../api/cricapi';
 import BackButton from '../components/BackButton';
 import Loader from '../components/Loader';
 import FavoriteButton from '../components/FavoriteButton';
+import { sanitizeHtml } from '../utils/sanitize';
 import './Css/teams.css';
 
 export default function PlayerDetail() {
@@ -121,7 +122,7 @@ export default function PlayerDetail() {
                             <h2>Biography</h2>
                             <div
                                 className="player-bio-content"
-                                dangerouslySetInnerHTML={{ __html: pData.bio }}
+                                dangerouslySetInnerHTML={{ __html: sanitizeHtml(pData.bio) }}
                             />
                         </section>
                     )}

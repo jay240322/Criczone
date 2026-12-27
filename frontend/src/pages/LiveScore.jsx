@@ -4,7 +4,6 @@ import { getHybridMatches, getAllLocalMatches, searchSportScore } from '../api/c
 import { isMajorMatch, getTeamFlagUrl, getTeamInitials } from '../utils/teamFlags';
 import BackButton from '../components/BackButton';
 import Loader from '../components/Loader';
-import SportScoreAttribution from '../components/SportScoreAttribution';
 import './Css/LiveScore.css';
 import './Css/home.css'; // Inherit styling from Home
 
@@ -448,9 +447,6 @@ export default function LiveScore() {
                         </div>
                     );
                 })}
-            </div>
-            <div style={{ maxWidth: '1000px', margin: '0 auto', padding: '0 5% 2rem 5%' }}>
-                <SportScoreAttribution />
             </div>
         </div>
     );

@@ -3,7 +3,6 @@ import { Link } from 'react-router-dom';
 import { getScheduleByType } from '../api/cricapi';
 import BackButton from '../components/BackButton';
 import Loader from '../components/Loader';
-import SportScoreAttribution from '../components/SportScoreAttribution';
 import './Css/schedule.css';
 
 export default function Schedule() {
@@ -120,7 +119,6 @@ export default function Schedule() {
                         <div className="no-data">No schedule data available.</div>
                     )}
                 </div>
-                <SportScoreAttribution />
             </div>
         </div>
     );
