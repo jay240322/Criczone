@@ -467,10 +467,69 @@
     color: var(--cz-muted);
 }
 
+/* Steps section */
+.landing-steps {
+    padding-top: 8px;
+}
+
+.landing-steps h2 {
+    margin: 0 0 24px;
+    font-size: 1.5rem;
+    font-weight: 800;
+    color: var(--cz-ink);
+}
+
+.steps-grid {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 24px;
+}
+
+.step-item {
+    border-top: 2px solid var(--cz-green);
+    padding-top: 16px;
+}
+
+.step-num {
+    display: inline-block;
+    font-size: 0.8rem;
+    font-weight: 800;
+    color: var(--cz-green);
+    margin-bottom: 6px;
+    font-variant-numeric: tabular-nums;
+}
+
+.step-item h3 {
+    margin: 0 0 8px;
+    font-size: 1.05rem;
+    font-weight: 700;
+    color: var(--cz-ink);
+}
+
+.step-item p {
+    margin: 0;
+    font-size: 0.92rem;
+    line-height: 1.55;
+    color: var(--cz-muted);
+}
+
+.footer-logo-img {
+    height: 34px;
+    width: auto;
+    display: block;
+    object-fit: contain;
+}
+
 .footer-grid {
     display: grid;
-    grid-template-columns: minmax(0, 1.5fr) repeat(2, minmax(120px, 1fr));
+    grid-template-columns: minmax(0, 1.5fr) repeat(3, minmax(110px, 1fr));
     gap: 32px;
+}
+
+@media (max-width: 900px) {
+    .steps-grid {
+        grid-template-columns: 1fr;
+    }
 }
 
 .footer-brand-col p {

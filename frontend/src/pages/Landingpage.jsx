@@ -4,7 +4,7 @@ import { getHybridMatches } from '../api/cricapi';
 import { isMajorMatch, getTeamFlagUrl, getTeamInitials } from '../utils/teamFlags';
 import { useGuestAccess } from '../context/GuestAccessContext';
 import SportScoreAttribution from '../components/SportScoreAttribution';
-import logo from '../assets/CricZone.png';
+import logo from '../assets/crickzone-logo.jpg';
 import './Css/landingpage.css';
 
 function extractMatches(resp) {
@@ -215,6 +215,27 @@ export default function LandingPage() {
                     </div>
                 </section>
 
+                <section className="landing-steps" aria-label="How CricZone works">
+                    <h2>Get started in under a minute</h2>
+                    <div className="steps-grid">
+                        <div className="step-item">
+                            <span className="step-num">01</span>
+                            <h3>Pick a match or team</h3>
+                            <p>Open Live Scores, search historical fixtures, or jump straight to your favorite international team.</p>
+                        </div>
+                        <div className="step-item">
+                            <span className="step-num">02</span>
+                            <h3>Check full scorecards &amp; stats</h3>
+                            <p>Inspect innings totals, overs, results, over-by-over summaries, player bios, and ICC rankings.</p>
+                        </div>
+                        <div className="step-item">
+                            <span className="step-num">03</span>
+                            <h3>Save what matters</h3>
+                            <p>Sign in with Google or email to keep favorite players, matches, and videos synced in your dashboard.</p>
+                        </div>
+                    </div>
+                </section>
+
                 <section className="landing-access" aria-label="Guest preview versus account access">
                     <div className="access-column">
                         <h3>Guest Preview</h3>
@@ -285,9 +306,11 @@ export default function LandingPage() {
             <footer className="landing-footer">
                 <div className="footer-grid">
                     <div className="footer-brand-col">
-                        <Link to="/" className="footer-brand-link">CricZone</Link>
+                        <Link to="/" className="footer-brand-link">
+                            <img src={logo} alt="CricZone" width="132" height="36" className="footer-logo-img" />
+                        </Link>
                         <p>Live cricket scores, match schedules, scorecards, rankings, and cricket news.</p>
-                        <p className="footer-copy">&copy; 2026 CricZone. Created by Jay, Sumit, and Shubham.</p>
+                        <p className="footer-copy">&copy; 2026 CricZone. All rights reserved.</p>
                     </div>
                     <div className="footer-nav-col">
                         <h3>Explore</h3>
@@ -300,6 +323,12 @@ export default function LandingPage() {
                         <h3>Account</h3>
                         <Link to="/login">Sign in</Link>
                         <Link to="/signup">Create account</Link>
+                    </div>
+                    <div className="footer-nav-col">
+                        <h3>Founders</h3>
+                        <a href="https://www.linkedin.com/in/jayp01" target="_blank" rel="noopener noreferrer">Jay</a>
+                        <a href="https://www.linkedin.com/in/sumit-prajapati-68920635a" target="_blank" rel="noopener noreferrer">Sumit</a>
+                        <a href="https://www.linkedin.com/in/shubham-chauhan-824b74303" target="_blank" rel="noopener noreferrer">Shubham</a>
                     </div>
                 </div>
                 <div className="footer-attribution">

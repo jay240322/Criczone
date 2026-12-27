@@ -22,10 +22,11 @@ import AdminPanel from './pages/AdminPanel';
 import { GuestAccessProvider, useGuestAccess } from './context/GuestAccessContext';
 import GuestExpiryModal from './components/GuestExpiryModal';
 import SportScoreAttribution from './components/SportScoreAttribution';
+import Loader from './components/Loader';
 
 function AppGuard({ children }) {
   const { currentUser, authReady, isGuest, guestExpired } = useGuestAccess();
-  if (!authReady) return null;
+  if (!authReady) return <Loader message="Loading CricZone..." />;
   if (!currentUser && !isGuest && !guestExpired) {
     return <Navigate to="/login" replace />;
   }

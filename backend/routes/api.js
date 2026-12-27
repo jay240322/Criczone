@@ -956,9 +956,19 @@ router.get('/scores/search', async (req, res) => {
         // Limit results to 30 to improve performance avoiding full collection scan on huge database
         const rawResults = await Score.find({
             $and: andConditions
-        }).sort({ startDate: -1 }).limit(30).lean();
+        }).sort({ startDate: -1 }).limit(40).lean();
 
-        res.json(rawResults.map(formatScoreListDoc));
+        const formatted = rawResults.map(formatScoreListDoc);
+        // Surface matches with recorded scores first so users immediately see real past match scores
+        formatted.sort((a, b) => {
+            const hasScoreA = Boolean((a.team1?.score && a.team1.score !== '-') || (a.team2?.score && a.team2.score !== '-'));
+            const hasScoreB = Boolean((b.team1?.score && b.team1.score !== '-') || (b.team2?.score && b.team2.score !== '-'));
+            if (hasScoreA && !hasScoreB) return -1;
+            if (!hasScoreA && hasScoreB) return 1;
+            return 0;
+        });
+
+        res.json(formatted.slice(0, 30));
     } catch (err) {
         res.status(500).json({ message: err.message });
     }

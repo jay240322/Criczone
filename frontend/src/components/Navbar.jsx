@@ -4,6 +4,7 @@ import { auth } from '../firebase';
 import { getUserById } from '../api/cricapi';
 import { onAuthStateChanged } from 'firebase/auth';
 import { useGuestAccess } from '../context/GuestAccessContext';
+import logo from '../assets/crickzone-logo.jpg';
 import './Navbar.css';
 
 function formatGuestTime(totalSeconds) {
@@ -70,7 +71,9 @@ export default function Navbar() {
     <>
       <nav className={`navbar ${isScrolled ? 'scrolled' : ''}`} aria-label="Main navigation">
         <div className="navbar-left">
-          <Link to="/home" className="navbar-logo">CricZone</Link>
+          <Link to="/home" className="navbar-logo-link" aria-label="CricZone Home">
+            <img src={logo} alt="CrickZone" width="128" height="36" className="navbar-logo-img" />
+          </Link>
         </div>
         <div className="navbar-right">
           <ul className="navbar-links">
