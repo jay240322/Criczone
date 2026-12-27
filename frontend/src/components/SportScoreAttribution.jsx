@@ -9,7 +9,7 @@ export default function SportScoreAttribution({ className = '' }) {
                 color: '#64748b',
                 textAlign: 'center',
                 width: '100%',
-                margin: '16px auto 8px',
+                margin: 0,
                 padding: '6px 0'
             }}
         >

@@ -893,68 +893,17 @@ const SportScoreMatchExtras = ({ data, team1Name, team2Name }) => {
     const incidents = Array.isArray(data?.incidents) ? data.incidents : [];
     const stats = Array.isArray(data?.stats) ? data.stats : [];
     const lineups = data?.lineups;
-    const manhattanInnings = Array.isArray(data?.cricket_manhattan?.innings)
-        ? data.cricket_manhattan.innings.filter((inn) => Array.isArray(inn.overs) && inn.overs.length > 0)
-        : [];
-    const overSummaryInnings = Array.isArray(data?.cricket_commentary?.innings)
-        ? data.cricket_commentary.innings.filter((inn) => Array.isArray(inn.overs) && inn.overs.length > 0)
-        : [];
 
     const hasExtras =
         incidents.length > 0 ||
         stats.length > 0 ||
-        manhattanInnings.length > 0 ||
-        overSummaryInnings.length > 0 ||
         (lineups && (lineups.home?.length > 0 || lineups.away?.length > 0));
     if (!hasExtras) {
         return null;
     }
 
-    const inningSeries = overSummaryInnings.length > 0 ? overSummaryInnings : manhattanInnings;
-
     return (
         <div style={{ marginTop: '24px' }}>
-            {inningSeries.length > 0 && inningSeries.map((inn, idx) => {
-                const labelTeam = inn.team === 'away' ? team2Name : team1Name;
-                const totalRuns = inn.overs.reduce((sum, o) => sum + (Number(o.runs) || 0), 0);
-                return (
-                    <div key={idx} className="scorecard-table-container" style={{ marginBottom: '20px' }}>
-                        <div className="inning-header">
-                            <h4>{labelTeam} - Over-by-Over Summary</h4>
-                            <span style={{ fontVariantNumeric: 'tabular-nums' }}>{totalRuns} runs ({inn.overs.length} ov)</span>
-                        </div>
-                        <div style={{ overflowX: 'auto' }}>
-                            <table className="scorecard-table">
-                                <thead>
-                                    <tr>
-                                        <th>Over</th>
-                                        <th>Runs</th>
-                                        <th>Balls</th>
-                                    </tr>
-                                </thead>
-                                <tbody>
-                                    {inn.overs.map((ov, oIdx) => {
-                                        const ballText = Array.isArray(ov.balls) && ov.balls.length > 0
-                                            ? ov.balls.map((b) => {
-                                                const extra = b.extra ? `${b.extra}` : '';
-                                                return `${b.runs ?? 0}${extra}`;
-                                            }).join('  ·  ')
-                                            : '-';
-                                        return (
-                                            <tr key={oIdx}>
-                                                <td style={{ fontWeight: 700, fontVariantNumeric: 'tabular-nums' }}>Over {ov.over}</td>
-                                                <td className="runs-cell" style={{ fontVariantNumeric: 'tabular-nums' }}>{ov.runs ?? 0}</td>
-                                                <td style={{ fontSize: '0.86rem', color: '#475569', fontVariantNumeric: 'tabular-nums' }}>{ballText}</td>
-                                            </tr>
-                                        );
-                                    })}
-                                </tbody>
-                            </table>
-                        </div>
-                    </div>
-                );
-            })}
-
             {incidents.length > 0 && (
                 <div className="scorecard-table-container" style={{ marginBottom: '20px' }}>
                     <div className="inning-header">

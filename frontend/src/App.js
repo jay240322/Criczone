@@ -69,7 +69,7 @@ function AppContent() {
         </Routes>
       </div>
       {showShell && (
-        <footer style={{ padding: '12px 16px 80px', borderTop: '1px solid #e2e8f0', marginTop: '24px' }}>
+        <footer style={{ padding: '4px 12px', margin: 0, borderTop: '1px solid #e2e8f0' }}>
           <SportScoreAttribution />
         </footer>
       )}

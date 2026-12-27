@@ -9,8 +9,7 @@ import "./Css/news.css";
 const TOPICS = [
     { id: 'recent', name: 'Recent' },
     { id: '1', name: 'International' },
-    { id: '20', name: 'T20 Leagues' },
-    { id: '13', name: 'Country & Features' }
+    { id: '20', name: 'T20 Leagues' }
 ];
 
 export default function Topics() {
@@ -51,11 +50,6 @@ export default function Topics() {
                     filteredStories = validStories.filter((s) => {
                         const text = `${s.context || ''} ${s.headline || ''} ${s.intro || ''}`.toLowerCase();
                         return /(ipl|psl|bbl|hundred|league|wpl|cpl|super kings|capitals|indians|riders|sunrisers|titans|franchise|auction|big bash)/i.test(text);
-                    });
-                } else if (selectedTopic === '13') {
-                    filteredStories = validStories.filter((s) => {
-                        const text = `${s.context || ''} ${s.headline || ''} ${s.intro || ''}`.toLowerCase();
-                        return s.storyType === 'Features' || /(feature|exclusive|interview|domestic|county|shield|ranji|vijay hazare)/i.test(text);
                     });
                 }
 

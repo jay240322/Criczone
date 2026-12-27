@@ -15,18 +15,18 @@
 .navbar-left .navbar-logo-link {
     display: inline-flex;
     align-items: center;
-    background: #ffffff;
-    border-radius: 8px;
-    padding: 4px 10px;
+    background: transparent;
+    padding: 0;
     text-decoration: none;
     line-height: 1;
 }
 
 .navbar-logo-img {
-    height: 30px;
+    height: 44px;
     width: auto;
     display: block;
     object-fit: contain;
+    filter: brightness(0) invert(1);
 }
 
 .navbar-left .navbar-logo {
