@@ -65,7 +65,8 @@ async function getCricbuzzMatchIndex() {
 
     const urls = [
         'https://www.cricbuzz.com/cricket-match/live-scores',
-        'https://www.cricbuzz.com/cricket-match/live-scores/recent-matches'
+        'https://www.cricbuzz.com/cricket-match/live-scores/recent-matches',
+        'https://www.cricbuzz.com/cricket-match/live-scores/completed-matches'
     ];
 
     const foundMap = new Map();
@@ -73,7 +74,7 @@ async function getCricbuzzMatchIndex() {
         urls.map(async (url) => {
             const resp = await axios.get(url, { headers: CB_HEADERS, timeout: 6000 });
             const html = typeof resp.data === 'string' ? resp.data : '';
-            const regex = /\/live-cricket-scores\/(\d+)\/([a-z0-9-]+)/gi;
+            const regex = /\/(?:live-cricket-scores|live-cricket-scorecard|cricket-scores)\/(\d+)\/([a-z0-9-]+)/gi;
             let m;
             while ((m = regex.exec(html)) !== null) {
                 const id = m[1];

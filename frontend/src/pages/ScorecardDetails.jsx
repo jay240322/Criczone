@@ -164,48 +164,46 @@ export default function ScorecardDetails() {
                         };
                         setMatchInfo(adaptedInfo);
                         
-                        // Use enriched player-by-player scoreCard if available, otherwise reconstruct team summary
+                        // Use enriched player-by-player scoreCard if available, otherwise reconstruct all innings summaries
                         if (Array.isArray(localData.scoreCard) && localData.scoreCard.length > 0) {
                             setScoreCard(localData.scoreCard);
                             setTeams({ team1: null, team2: null });
                         } else {
                             const sc = [];
-                            const ssCricket = localData.json?.cricket;
-                            if (ssCricket) {
-                                if (ssCricket.home) {
+                            const ssJson = localData.json || {};
+                            const ssCricket = ssJson.cricket;
+                            const pushInns = (arr, name) => {
+                                arr.forEach((inn, idx) => {
+                                    const label = inn?.super_over
+                                        ? `${name} (Super Over)`
+                                        : arr.length > 1
+                                            ? `${name} (Inning ${idx + 1})`
+                                            : name;
                                     sc.push({
-                                        batteamname: localData.team1?.name || 'Team 1',
-                                        score: ssCricket.home.runs ?? localData.team1?.score ?? 0,
-                                        wickets: ssCricket.home.wickets ?? '',
-                                        overs: ssCricket.home.overs ?? ''
+                                        batteamname: label,
+                                        score: inn?.runs ?? 0,
+                                        wickets: inn?.wickets ?? 0,
+                                        overs: inn?.overs ?? ''
                                     });
-                                }
-                                if (ssCricket.away) {
-                                    sc.push({
-                                        batteamname: localData.team2?.name || 'Team 2',
-                                        score: ssCricket.away.runs ?? localData.team2?.score ?? 0,
-                                        wickets: ssCricket.away.wickets ?? '',
-                                        overs: ssCricket.away.overs ?? ''
-                                    });
-                                }
-                            } else {
-                                if (localData.team1?.score && localData.team1.score !== "Yet to bat") {
-                                    sc.push({
-                                        batteamname: localData.team1.name || "Team 1",
-                                        score: localData.team1.score,
-                                        wickets: '',
-                                        overs: ''
-                                    });
-                                }
-                                if (localData.team2?.score && localData.team2.score !== "Yet to bat") {
-                                    sc.push({
-                                        batteamname: localData.team2.name || "Team 2",
-                                        score: localData.team2.score,
-                                        wickets: '',
-                                        overs: ''
-                                    });
-                                }
+                                });
+                            };
+
+                            if (Array.isArray(ssJson.home_innings) && ssJson.home_innings.length > 0) {
+                                pushInns(ssJson.home_innings, localData.team1?.name || 'Team 1');
+                            } else if (ssCricket?.home) {
+                                pushInns([ssCricket.home], localData.team1?.name || 'Team 1');
+                            } else if (localData.team1?.score && localData.team1.score !== "Yet to bat") {
+                                sc.push({ batteamname: localData.team1.name || "Team 1", score: localData.team1.score, wickets: '', overs: '' });
                             }
+
+                            if (Array.isArray(ssJson.away_innings) && ssJson.away_innings.length > 0) {
+                                pushInns(ssJson.away_innings, localData.team2?.name || 'Team 2');
+                            } else if (ssCricket?.away) {
+                                pushInns([ssCricket.away], localData.team2?.name || 'Team 2');
+                            } else if (localData.team2?.score && localData.team2.score !== "Yet to bat") {
+                                sc.push({ batteamname: localData.team2.name || "Team 2", score: localData.team2.score, wickets: '', overs: '' });
+                            }
+
                             setScoreCard(sc);
                             setTeams({ team1: null, team2: null });
                         }
@@ -404,7 +402,11 @@ export default function ScorecardDetails() {
                     </div>
                 </div>
 
-                <div className="status-badge" style={{ marginTop: '15px' }}>{status}</div>
+                <div className="status-badge" style={{ marginTop: '15px' }}>
+                    {matchInfo?.sportscoreData?.result_text && /^(finished|ended|complete|completed|final|ft)$/i.test(String(status || '').trim())
+                        ? matchInfo.sportscoreData.result_text
+                        : status}
+                </div>
                 <div className="match-meta">
                     <strong>{matchDesc}</strong> • {venueText}
                 </div>
@@ -515,9 +517,11 @@ export default function ScorecardDetails() {
 const LiveInningTable = ({ inning, playerMap }) => {
     // Handling Both Formats (Historical/Import with 'batTeamDetails' vs Live API with 'batteamname')
     const batTeam = inning.batTeamDetails?.batTeamName || inning.batteamname || "Inning";
-    const runs = inning.scoreDetails?.runs || inning.score || 0;
-    const wickets = inning.scoreDetails?.wickets || inning.wickets || 0;
-    const overs = inning.scoreDetails?.overs || inning.overs || 0;
+    const runs = inning.scoreDetails?.runs ?? inning.score ?? 0;
+    const wickets = inning.scoreDetails?.wickets ?? inning.wickets;
+    const overs = inning.scoreDetails?.overs ?? inning.overs;
+    const hasWickets = wickets !== '' && wickets !== undefined && wickets !== null;
+    const hasOvers = overs !== '' && overs !== undefined && overs !== null && overs !== 0 && overs !== '0';
 
     // Detailed Data Check - Live API Format uses 'batsman' and 'bowler' arrays
     if (inning.batsman && inning.batsman.length > 0) {
@@ -527,8 +531,8 @@ const LiveInningTable = ({ inning, playerMap }) => {
                     <h4>{batTeam}</h4>
                     <span>
                         {runs}
-                        {wickets && wickets !== '0' && wickets !== 0 && `/${wickets}`}
-                        {overs && overs !== '0' && overs !== 0 && ` (${overs} ov)`}
+                        {hasWickets ? `/${wickets}` : ''}
+                        {hasOvers ? ` (${overs} ov)` : ''}
                     </span>
                 </div>
                 <table className="scorecard-table">
@@ -891,14 +895,68 @@ const SportScoreMatchExtras = ({ data, team1Name, team2Name }) => {
     const incidents = Array.isArray(data?.incidents) ? data.incidents : [];
     const stats = Array.isArray(data?.stats) ? data.stats : [];
     const lineups = data?.lineups;
+    const manhattanInnings = Array.isArray(data?.cricket_manhattan?.innings)
+        ? data.cricket_manhattan.innings.filter((inn) => Array.isArray(inn.overs) && inn.overs.length > 0)
+        : [];
+    const overSummaryInnings = Array.isArray(data?.cricket_commentary?.innings)
+        ? data.cricket_commentary.innings.filter((inn) => Array.isArray(inn.overs) && inn.overs.length > 0)
+        : [];
 
-    const hasExtras = incidents.length > 0 || stats.length > 0 || (lineups && (lineups.home?.length > 0 || lineups.away?.length > 0));
+    const hasExtras =
+        incidents.length > 0 ||
+        stats.length > 0 ||
+        manhattanInnings.length > 0 ||
+        overSummaryInnings.length > 0 ||
+        (lineups && (lineups.home?.length > 0 || lineups.away?.length > 0));
     if (!hasExtras) {
         return null;
     }
 
+    const inningSeries = overSummaryInnings.length > 0 ? overSummaryInnings : manhattanInnings;
+
     return (
         <div style={{ marginTop: '24px' }}>
+            {inningSeries.length > 0 && inningSeries.map((inn, idx) => {
+                const labelTeam = inn.team === 'away' ? team2Name : team1Name;
+                const totalRuns = inn.overs.reduce((sum, o) => sum + (Number(o.runs) || 0), 0);
+                return (
+                    <div key={idx} className="scorecard-table-container" style={{ marginBottom: '20px' }}>
+                        <div className="inning-header">
+                            <h4>{labelTeam} - Over-by-Over Summary</h4>
+                            <span style={{ fontVariantNumeric: 'tabular-nums' }}>{totalRuns} runs ({inn.overs.length} ov)</span>
+                        </div>
+                        <div style={{ overflowX: 'auto' }}>
+                            <table className="scorecard-table">
+                                <thead>
+                                    <tr>
+                                        <th>Over</th>
+                                        <th>Runs</th>
+                                        <th>Balls</th>
+                                    </tr>
+                                </thead>
+                                <tbody>
+                                    {inn.overs.map((ov, oIdx) => {
+                                        const ballText = Array.isArray(ov.balls) && ov.balls.length > 0
+                                            ? ov.balls.map((b) => {
+                                                const extra = b.extra ? `${b.extra}` : '';
+                                                return `${b.runs ?? 0}${extra}`;
+                                            }).join('  ·  ')
+                                            : '-';
+                                        return (
+                                            <tr key={oIdx}>
+                                                <td style={{ fontWeight: 700, fontVariantNumeric: 'tabular-nums' }}>Over {ov.over}</td>
+                                                <td className="runs-cell" style={{ fontVariantNumeric: 'tabular-nums' }}>{ov.runs ?? 0}</td>
+                                                <td style={{ fontSize: '0.86rem', color: '#475569', fontVariantNumeric: 'tabular-nums' }}>{ballText}</td>
+                                            </tr>
+                                        );
+                                    })}
+                                </tbody>
+                            </table>
+                        </div>
+                    </div>
+                );
+            })}
+
             {incidents.length > 0 && (
                 <div className="scorecard-table-container" style={{ marginBottom: '20px' }}>
                     <div className="inning-header">

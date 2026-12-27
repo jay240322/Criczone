@@ -982,17 +982,83 @@ router.get('/scores/:matchId', async (req, res) => {
                 const detail = await sportscoreService.getMatchDetail(req.params.matchId);
                 if (detail && detail.match) {
                     const matchObj = { ...detail.match };
+                    const ssJson = matchObj.json || {};
+
+                    // Prefer descriptive result text (e.g. "Baroda won by 5 wickets") over generic "Finished"
+                    if (
+                        ssJson.result_text &&
+                        (!matchObj.status || /^(finished|ended|complete|completed|final|ft)$/i.test(String(matchObj.status).trim()))
+                    ) {
+                        matchObj.status = ssJson.result_text;
+                    }
+
+                    const hasCompletedInnings =
+                        (Array.isArray(ssJson.home_innings) && ssJson.home_innings.length > 0) ||
+                        (Array.isArray(ssJson.away_innings) && ssJson.away_innings.length > 0) ||
+                        (ssJson.cricket && (ssJson.cricket.home || ssJson.cricket.away));
+
+                    const isCompletedOrStarted =
+                        hasCompletedInnings ||
+                        /complete|finish|ended|progress|live|result/i.test(`${matchObj.state || ''} ${matchObj.status || ''} ${matchObj.sportscoreStatus || ''}`);
+
                     const playerScoreCard = await liveScorecardService.getLivePlayerScorecard(
                         matchObj.team1,
                         matchObj.team2
                     );
+
                     if (Array.isArray(playerScoreCard) && playerScoreCard.length > 0) {
                         matchObj.scoreCard = playerScoreCard;
+                    } else if (hasCompletedInnings || isCompletedOrStarted) {
+                        // Build complete innings summary cards from every recorded innings (supports Tests, ODIs, T20s, Super Overs)
+                        const t1Name = matchObj.team1?.name || ssJson.home || 'Team 1';
+                        const t2Name = matchObj.team2?.name || ssJson.away || 'Team 2';
+                        const summaryCards = [];
+
+                        const pushInningsList = (list, teamName, superLabel = '') => {
+                            if (!Array.isArray(list)) return;
+                            list.forEach((inn, idx) => {
+                                if (!inn) return;
+                                const isSuper = Boolean(inn.super_over);
+                                const innLabel = isSuper
+                                    ? `${teamName} (Super Over)`
+                                    : list.length > 1
+                                        ? `${teamName} (Inning ${idx + 1})`
+                                        : `${teamName}${superLabel}`;
+                                summaryCards.push({
+                                    inningsId: summaryCards.length + 1,
+                                    batTeamDetails: { batTeamName: innLabel },
+                                    scoreDetails: {
+                                        runs: inn.runs ?? 0,
+                                        wickets: inn.wickets ?? 0,
+                                        overs: inn.overs ?? ''
+                                    },
+                                    extras: { total: 0 },
+                                    batsman: [],
+                                    bowler: []
+                                });
+                            });
+                        };
+
+                        if (Array.isArray(ssJson.home_innings) && ssJson.home_innings.length > 0) {
+                            pushInningsList(ssJson.home_innings, t1Name);
+                        } else if (ssJson.cricket?.home) {
+                            pushInningsList([ssJson.cricket.home], t1Name);
+                        }
+
+                        if (Array.isArray(ssJson.away_innings) && ssJson.away_innings.length > 0) {
+                            pushInningsList(ssJson.away_innings, t2Name);
+                        } else if (ssJson.cricket?.away) {
+                            pushInningsList([ssJson.cricket.away], t2Name);
+                        }
+
+                        if (summaryCards.length > 0) {
+                            matchObj.scoreCard = summaryCards;
+                        }
                     } else {
-                        // Upcoming or pre-match: populate both teams' squad players with 0 stats
+                        // Truly upcoming or pre-match: populate both teams' squad players with 0 stats
                         const t1Name = matchObj.team1?.name || '';
                         const t2Name = matchObj.team2?.name || '';
-                        const lineups = matchObj.json?.lineups;
+                        const lineups = ssJson.lineups;
                         const buildUpcomingInning = async (teamName, lineupList) => {
                             let players = Array.isArray(lineupList) && lineupList.length > 0
                                 ? lineupList.map((p) => ({ id: p.slug || p.id || p.name || p, name: p.name || p }))
