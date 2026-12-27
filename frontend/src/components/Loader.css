@@ -1,47 +1,67 @@
-.global-loader-container {
-    display: flex;
-    flex-direction: column;
-    justify-content: center;
-    align-items: center;
-    width: 100%;
-    min-height: 200px;
-    /* Keep layout stable while loading */
+/* From Uiverse.io by rushik0507 - https://uiverse.io/rushik0507/cuddly-shrimp-58 */
+/* MIT License, Copyright (c) barisdogansutcu (Barış Doğan Sütçü), rushik0507 (RUSHIK PATEL) */
+
+.cz-uiverse-loader-wrap {
+  min-height: 260px;
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 14px;
+  padding: 40px 16px;
+  box-sizing: border-box;
 }
 
-.global-loader-spinner {
-    width: 40px;
-    height: 40px;
-    border: 4px solid rgba(0, 146, 112, 0.2);
-    border-top: 4px solid #009270;
-    /* Primary green */
-    border-radius: 50%;
-    animation: global-spin 1s linear infinite;
-    margin-bottom: 15px;
+.cz-uiverse-loader-svg {
+  width: 3.25em;
+  transform-origin: center;
+  animation: czRotate4 2s linear infinite;
 }
 
-.global-loader-text {
-    color: var(--text-muted, #64748b);
-    font-size: 1rem;
-    font-weight: 500;
-    margin: 0;
+.cz-uiverse-loader-circle {
+  fill: none;
+  stroke: #15803d;
+  stroke-width: 10;
+  stroke-dasharray: 2, 200;
+  stroke-dashoffset: 0;
+  stroke-linecap: round;
+  animation: czDash4 1.5s ease-in-out infinite;
 }
 
-@keyframes global-spin {
-    0% {
-        transform: rotate(0deg);
-    }
-
-    100% {
-        transform: rotate(360deg);
-    }
+.cz-uiverse-loader-text {
+  margin: 0;
+  font-size: 0.95rem;
+  font-weight: 600;
+  color: #475569;
 }
 
-/* Dark Theme overrides using the provided class */
-body.dark-theme .global-loader-text {
-    color: #94a3b8 !important;
+body.dark-theme .cz-uiverse-loader-circle {
+  stroke: #22c55e;
 }
 
-body.dark-theme .global-loader-spinner {
-    border: 4px solid rgba(255, 255, 255, 0.1);
-    border-top: 4px solid #009270;
+body.dark-theme .cz-uiverse-loader-text {
+  color: #cbd5e1;
+}
+
+@keyframes czRotate4 {
+  100% {
+    transform: rotate(360deg);
+  }
+}
+
+@keyframes czDash4 {
+  0% {
+    stroke-dasharray: 1, 200;
+    stroke-dashoffset: 0;
+  }
+
+  50% {
+    stroke-dasharray: 90, 200;
+    stroke-dashoffset: -35px;
+  }
+
+  100% {
+    stroke-dashoffset: -125px;
+  }
 }

@@ -15,15 +15,15 @@
 .navbar-left .navbar-logo-link {
     display: inline-flex;
     align-items: center;
-    background: #ffffff;
-    border-radius: 8px;
-    padding: 4px 12px;
+    background: transparent;
+    border-radius: 0;
+    padding: 0;
     text-decoration: none;
     line-height: 1;
 }
 
 .navbar-logo-img {
-    height: 36px;
+    height: 48px;
     width: auto;
     display: block;
     object-fit: contain;
