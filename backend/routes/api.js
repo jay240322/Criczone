@@ -1768,9 +1768,18 @@ router.get('/players/sync', async (req, res) => {
         // 1. Check MongoDB Player collection by ID first, then by exact player name so
         //    clicking the same player from Rankings and Teams always opens the same profile.
         let cached = await Player.findOne({ id: id.toString() }).lean();
-        if ((!cached || !cached.stats || !cached.bio) && nameRegex) {
-            const byName = await Player.findOne({ name: nameRegex, stats: { $exists: true, $ne: null } }).lean();
-            if (byName) cached = byName;
+        if (nameRegex) {
+            const byName = await Player.findOne({
+                name: nameRegex,
+                stats: { $exists: true, $ne: null },
+                imageId: { $regex: /^https?:\/\//i }
+            }).lean();
+            if (byName) {
+                cached = byName;
+            } else if (!cached || !cached.stats || !cached.bio) {
+                const byNameAny = await Player.findOne({ name: nameRegex, stats: { $exists: true, $ne: null } }).lean();
+                if (byNameAny) cached = byNameAny;
+            }
         }
         if (cached && cached.stats && cached.bio && !String(cached.stats?.bio || '').includes('stable data fallback')) {
             return res.json({ data: cached.stats || cached, source: 'local-db' });
