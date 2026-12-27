@@ -19,16 +19,21 @@ import UserDashboard from './pages/UserDashboard';
 import Login from './authentication/Login';
 import Signup from './authentication/Signup';
 import AdminPanel from './pages/AdminPanel';
+import { GuestAccessProvider, useGuestAccess } from './context/GuestAccessContext';
+import GuestExpiryModal from './components/GuestExpiryModal';
 
 function AppContent() {
   const location = useLocation();
+  const { guestExpired } = useGuestAccess();
   const isLandingPage = location.pathname === '/';
   const isAuthPage = location.pathname === '/login' || location.pathname === '/signup';
   const isAdminPage = location.pathname === '/admin@criczone';
+  const showGuestBlocker = guestExpired && !isLandingPage && !isAuthPage && !isAdminPage;
 
   return (
     <>
       {(!isLandingPage && !isAuthPage && !isAdminPage) && <Navbar />}
+      <GuestExpiryModal open={showGuestBlocker} />
       <Routes>
         <Route path="/" element={<LandingPage />} />
         <Route path="/home" element={<Home />} />
@@ -61,9 +66,11 @@ function App() {
   }, []);
 
   return (
-    <Router>
-      <AppContent />
-    </Router>
+    <GuestAccessProvider>
+      <Router>
+        <AppContent />
+      </Router>
+    </GuestAccessProvider>
   );
 }
 

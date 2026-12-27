@@ -1,0 +1,127 @@
+.guest-expiry-backdrop {
+    position: fixed;
+    inset: 0;
+    z-index: 99999;
+    background: rgba(15, 23, 42, 0.82);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 20px;
+    box-sizing: border-box;
+}
+
+.guest-expiry-card {
+    width: 100%;
+    max-width: 440px;
+    background: #ffffff;
+    color: #0f172a;
+    border-radius: 12px;
+    border: 1px solid #e2e8f0;
+    box-shadow: 0 20px 50px rgba(15, 23, 42, 0.35);
+    padding: 32px 28px;
+    text-align: center;
+    box-sizing: border-box;
+    font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+}
+
+.guest-expiry-label {
+    display: inline-block;
+    font-size: 0.78rem;
+    font-weight: 700;
+    color: #b91c1c;
+    background: #fef2f2;
+    border: 1px solid #fecaca;
+    padding: 4px 10px;
+    border-radius: 6px;
+    margin-bottom: 14px;
+}
+
+.guest-expiry-card h2 {
+    margin: 0 0 12px;
+    font-size: 1.5rem;
+    line-height: 1.25;
+    font-weight: 800;
+    color: #0f172a;
+}
+
+.guest-expiry-card p {
+    margin: 0 0 24px;
+    font-size: 0.95rem;
+    line-height: 1.55;
+    color: #475569;
+}
+
+.guest-expiry-actions {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    margin-bottom: 16px;
+}
+
+.guest-expiry-btn-primary,
+.guest-expiry-btn-secondary {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-height: 44px;
+    padding: 0 20px;
+    border-radius: 8px;
+    font-size: 0.95rem;
+    font-weight: 700;
+    text-decoration: none;
+    cursor: pointer;
+    transition: background-color 0.15s ease, border-color 0.15s ease;
+}
+
+.guest-expiry-btn-primary {
+    background: #15803d;
+    color: #ffffff;
+    border: 1px solid #15803d;
+}
+
+.guest-expiry-btn-primary:hover {
+    background: #166534;
+    border-color: #166534;
+}
+
+.guest-expiry-btn-secondary {
+    background: #ffffff;
+    color: #0f172a;
+    border: 1px solid #cbd5e1;
+}
+
+.guest-expiry-btn-secondary:hover {
+    border-color: #0f172a;
+}
+
+.guest-expiry-btn-primary:focus-visible,
+.guest-expiry-btn-secondary:focus-visible {
+    outline: 2px solid #15803d;
+    outline-offset: 2px;
+}
+
+.guest-expiry-note {
+    margin: 0 !important;
+    font-size: 0.82rem !important;
+    color: #64748b !important;
+}
+
+body.dark-theme .guest-expiry-card {
+    background: #1e293b;
+    border-color: #334155;
+    color: #f8fafc;
+}
+
+body.dark-theme .guest-expiry-card h2 {
+    color: #f8fafc;
+}
+
+body.dark-theme .guest-expiry-card p {
+    color: #cbd5e1;
+}
+
+body.dark-theme .guest-expiry-btn-secondary {
+    background: #0f172a;
+    border-color: #475569;
+    color: #f8fafc;
+}

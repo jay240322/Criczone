@@ -203,6 +203,64 @@
     flex-shrink: 0;
 }
 
+.guest-access-box {
+    margin-top: 16px;
+    padding-top: 16px;
+    border-top: 1px solid #e2e8f0;
+    text-align: center;
+}
+
+.guest-access-btn {
+    width: 100%;
+    min-height: 44px;
+    padding: 10px 16px;
+    border-radius: 8px;
+    border: 1px solid #cbd5e1;
+    background: #f8fafc;
+    color: #0f172a;
+    font-size: 0.9rem;
+    font-weight: 600;
+    font-family: inherit;
+    cursor: pointer;
+    transition: border-color 0.15s ease, background-color 0.15s ease;
+}
+
+.guest-access-btn:hover:not(:disabled) {
+    background: #f1f5f9;
+    border-color: #0f172a;
+}
+
+.guest-access-btn:disabled {
+    opacity: 0.6;
+    cursor: not-allowed;
+}
+
+.guest-access-btn:focus-visible {
+    outline: 2px solid #15803d;
+    outline-offset: 2px;
+}
+
+.guest-access-hint {
+    margin: 8px 0 0;
+    font-size: 0.8rem;
+    line-height: 1.4;
+    color: #64748b;
+}
+
+body.dark-theme .guest-access-box {
+    border-top-color: #334155;
+}
+
+body.dark-theme .guest-access-btn {
+    background: #0f172a;
+    border-color: #475569;
+    color: #f8fafc;
+}
+
+body.dark-theme .guest-access-hint {
+    color: #94a3b8;
+}
+
 .auth-footer {
     margin-top: 22px;
     text-align: center;

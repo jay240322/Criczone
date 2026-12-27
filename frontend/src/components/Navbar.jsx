@@ -3,7 +3,15 @@ import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { auth } from '../firebase';
 import { getUserById } from '../api/cricapi';
 import { onAuthStateChanged } from 'firebase/auth';
+import { useGuestAccess } from '../context/GuestAccessContext';
 import './Navbar.css';
+
+function formatGuestTime(totalSeconds) {
+  const safe = Math.max(0, totalSeconds);
+  const mins = Math.floor(safe / 60);
+  const secs = String(safe % 60).padStart(2, '0');
+  return `${mins}:${secs}`;
+}
 
 export default function Navbar() {
   const [isMoreOpen, setIsMoreOpen] = useState(false);
@@ -11,6 +19,7 @@ export default function Navbar() {
   const [isScrolled, setIsScrolled] = useState(false);
   const [currentUser, setCurrentUser] = useState(null);
   const [photoURL, setPhotoURL] = useState('');
+  const { isGuest, guestExpired, remainingSeconds } = useGuestAccess();
   const location = useLocation();
   const navigate = useNavigate();
 
@@ -115,9 +124,16 @@ export default function Navbar() {
               )}
             </button>
           ) : (
-            <Link to="/login" className="navbar-signin-link">
-              Sign in
-            </Link>
+            <div className="navbar-auth-group">
+              {isGuest && !guestExpired && (
+                <span className="navbar-guest-timer" title="Remaining guest preview time">
+                  Guest · {formatGuestTime(remainingSeconds)}
+                </span>
+              )}
+              <Link to="/login" className="navbar-signin-link">
+                Sign in
+              </Link>
+            </div>
           )}
         </div>
       </nav>

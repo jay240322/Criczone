@@ -444,18 +444,26 @@ router.post('/users/sync', async (req, res) => {
     try {
         const { uid, email, displayName, photoURL } = req.body;
 
-        if (!uid || !email) {
-            return res.status(400).json({ message: 'UID and email are required' });
+        if (!uid || typeof uid !== 'string' || uid.trim().length < 3 || uid.trim().toLowerCase().startsWith('guest')) {
+            return res.status(400).json({ message: 'Valid user UID is required' });
         }
+        if (!email || typeof email !== 'string' || !email.includes('@')) {
+            return res.status(400).json({ message: 'Valid email is required' });
+        }
+
+        const safeUid = uid.trim();
+        const safeEmail = email.trim().toLowerCase();
+        const safeName = typeof displayName === 'string' ? displayName.trim().slice(0, 80) : '';
+        const safePhoto = typeof photoURL === 'string' ? photoURL.trim().slice(0, 500) : '';
 
         // Upsert user to MongoDB based on Firebase UID
         const user = await User.findOneAndUpdate(
-            { uid: uid },
+            { uid: safeUid },
             {
-                uid,
-                email,
-                displayName: displayName || '',
-                photoURL: photoURL || '',
+                uid: safeUid,
+                email: safeEmail,
+                displayName: safeName,
+                photoURL: safePhoto,
                 lastLoginAt: Date.now()
             },
             { new: true, upsert: true }
@@ -496,11 +504,24 @@ router.get('/users/:uid', async (req, res) => {
 router.put('/users/:uid', async (req, res) => {
     try {
         const { uid } = req.params;
-        const { displayName, email } = req.body;
+        if (!uid || uid.toLowerCase().startsWith('guest')) {
+            return res.status(400).json({ message: "Valid user UID is required" });
+        }
+
+        const updates = {};
+        if (typeof req.body.displayName === 'string' && req.body.displayName.trim()) {
+            updates.displayName = req.body.displayName.trim().slice(0, 80);
+        }
+        if (typeof req.body.email === 'string' && req.body.email.includes('@')) {
+            updates.email = req.body.email.trim().toLowerCase();
+        }
+        if (Object.keys(updates).length === 0) {
+            return res.status(400).json({ message: "No valid fields to update" });
+        }
 
         const user = await User.findOneAndUpdate(
             { uid },
-            { $set: { displayName, email } },
+            { $set: updates },
             { new: true }
         );
 
@@ -1913,22 +1934,35 @@ function getFallbackRankings(category, formatType) {
 //                 FAVORITES API
 // ==========================================
 
+const ALLOWED_FAV_TYPES = new Set(['player', 'video', 'scorecard']);
+
 // Toggle a favorite item (add if not exists, remove if exists)
 router.post('/favorites/toggle', async (req, res) => {
     try {
         const { uid, type, itemId, title, imageUrl, extraData } = req.body;
-        if (!uid || !type || !itemId) {
-            return res.status(400).json({ message: "uid, type, and itemId are required" });
+        if (!uid || typeof uid !== 'string' || uid.trim().length < 3 || uid.trim().toLowerCase().startsWith('guest')) {
+            return res.status(401).json({ message: "Please sign in to save favorites" });
+        }
+        if (!ALLOWED_FAV_TYPES.has(type)) {
+            return res.status(400).json({ message: "Invalid favorite type" });
+        }
+        if (!itemId || String(itemId).trim().length === 0 || String(itemId).length > 128) {
+            return res.status(400).json({ message: "Valid itemId is required" });
         }
 
-        const existingFav = await Favorite.findOne({ uid, type, itemId });
+        const safeUid = uid.trim();
+        const safeItemId = String(itemId).trim();
+        const safeTitle = typeof title === 'string' ? title.trim().slice(0, 200) : '';
+        const safeImage = typeof imageUrl === 'string' ? imageUrl.trim().slice(0, 500) : '';
+
+        const existingFav = await Favorite.findOne({ uid: safeUid, type, itemId: safeItemId });
         if (existingFav) {
             // Un-favorite
             await Favorite.deleteOne({ _id: existingFav._id });
             return res.json({ message: "Removed from favorites", status: "removed" });
         } else {
             // Favorite
-            const newFav = new Favorite({ uid, type, itemId, title, imageUrl, extraData });
+            const newFav = new Favorite({ uid: safeUid, type, itemId: safeItemId, title: safeTitle, imageUrl: safeImage, extraData });
             await newFav.save();
             return res.status(201).json({ message: "Added to favorites", status: "added", data: newFav });
         }

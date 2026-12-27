@@ -11,7 +11,18 @@ import {
     signOut
 } from 'firebase/auth';
 import cricapi from '../api/cricapi';
+import { useGuestAccess } from '../context/GuestAccessContext';
 import './singup.css';
+
+function getSignupErrorMessage(err, fallback) {
+    const code = err?.code || '';
+    if (code === 'auth/email-already-in-use') return 'An account with this email already exists. Please sign in instead.';
+    if (code === 'auth/weak-password') return 'Password must be at least 6 characters long.';
+    if (code === 'auth/invalid-email') return 'Please enter a valid email address.';
+    if (code === 'auth/popup-closed-by-user') return 'Google sign-up was cancelled.';
+    if (code === 'auth/network-request-failed') return 'Network error. Check your internet connection and try again.';
+    return err?.message || fallback;
+}
 
 export default function Signup() {
     const [name, setName] = useState('');
@@ -21,6 +32,7 @@ export default function Signup() {
     const [loading, setLoading] = useState(false);
     const [googleLoading, setGoogleLoading] = useState(false);
     const [currentUser, setCurrentUser] = useState(null);
+    const { guestExpired, startGuestSession, clearGuestSession } = useGuestAccess();
     const navigate = useNavigate();
 
     useEffect(() => {
@@ -55,13 +67,14 @@ export default function Signup() {
         setLoading(true);
         try {
             const userCredential = await createUserWithEmailAndPassword(auth, email.trim(), password);
+            clearGuestSession();
             await updateProfile(userCredential.user, { displayName: name.trim() });
             localStorage.setItem('criczone_username', name.trim());
             await cricapi.syncUserToDB({ ...userCredential.user, displayName: name.trim() });
             navigate('/home');
         } catch (err) {
             console.error("Signup Error:", err);
-            setError(err.message || 'Unable to create account.');
+            setError(getSignupErrorMessage(err, 'Unable to create account.'));
         } finally {
             setLoading(false);
         }
@@ -72,6 +85,7 @@ export default function Signup() {
         setGoogleLoading(true);
         try {
             const result = await signInWithPopup(auth, googleProvider);
+            clearGuestSession();
             const user = result.user;
             const username = user.displayName || user.email?.split('@')[0] || 'User';
             localStorage.setItem('criczone_username', username);
@@ -83,11 +97,11 @@ export default function Signup() {
                     await signInWithRedirect(auth, googleProvider);
                     return;
                 } catch (redirErr) {
-                    setError(redirErr.message);
+                    setError(getSignupErrorMessage(redirErr, 'Google sign-up failed.'));
                 }
             } else {
                 console.error("Google Signup Error:", err);
-                setError(err.message || 'Google sign-up failed.');
+                setError(getSignupErrorMessage(err, 'Google sign-up failed.'));
             }
         } finally {
             setGoogleLoading(false);
@@ -182,7 +196,8 @@ export default function Signup() {
                             name="password"
                             type="password"
                             autoComplete="new-password"
-                            placeholder="Create a password"
+                            minLength={6}
+                            placeholder="Create a password (min 6 characters)"
                             value={password}
                             onChange={(e) => setPassword(e.target.value)}
                             required
@@ -193,6 +208,30 @@ export default function Signup() {
                         {loading ? 'Creating Account...' : 'Create Account'}
                     </button>
                 </form>
+
+                {!currentUser && (
+                    <div className="guest-access-box">
+                        <button
+                            type="button"
+                            className="guest-access-btn"
+                            disabled={guestExpired}
+                            onClick={() => {
+                                setError('');
+                                const allowed = startGuestSession();
+                                if (allowed) {
+                                    navigate('/home');
+                                } else {
+                                    setError('Your 2-minute guest preview has already ended. Please sign in or create an account.');
+                                }
+                            }}
+                        >
+                            {guestExpired ? 'Guest preview ended' : 'Continue as Guest (2-min preview)'}
+                        </button>
+                        <p className="guest-access-hint">
+                            Guests can view live scores, schedules, and news. Favorites require an account.
+                        </p>
+                    </div>
+                )}
 
                 <div className="auth-footer">
                     <p>Already have an account? <Link to="/login">Sign in</Link></p>

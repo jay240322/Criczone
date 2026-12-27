@@ -11,7 +11,20 @@ import {
     signOut
 } from 'firebase/auth';
 import cricapi from '../api/cricapi';
+import { useGuestAccess } from '../context/GuestAccessContext';
 import './login.css';
+
+function getAuthErrorMessage(err, fallback) {
+    const code = err?.code || '';
+    if (code === 'auth/invalid-credential' || code === 'auth/wrong-password' || code === 'auth/user-not-found') {
+        return 'Incorrect email or password.';
+    }
+    if (code === 'auth/invalid-email') return 'Please enter a valid email address.';
+    if (code === 'auth/too-many-requests') return 'Too many attempts. Please wait a moment and try again.';
+    if (code === 'auth/popup-closed-by-user') return 'Google sign-in was cancelled.';
+    if (code === 'auth/network-request-failed') return 'Network error. Check your internet connection and try again.';
+    return err?.message || fallback;
+}
 
 export default function Login() {
     const [email, setEmail] = useState('');
@@ -21,6 +34,7 @@ export default function Login() {
     const [loading, setLoading] = useState(false);
     const [googleLoading, setGoogleLoading] = useState(false);
     const [currentUser, setCurrentUser] = useState(null);
+    const { guestExpired, startGuestSession, clearGuestSession } = useGuestAccess();
     const navigate = useNavigate();
 
     useEffect(() => {
@@ -56,13 +70,14 @@ export default function Login() {
         setLoading(true);
         try {
             const userCredential = await signInWithEmailAndPassword(auth, email.trim(), password);
+            clearGuestSession();
             const username = userCredential.user.displayName || email.split('@')[0];
             localStorage.setItem('criczone_username', username);
             await cricapi.syncUserToDB(userCredential.user);
             navigate('/home');
         } catch (err) {
             console.error("Login Error:", err);
-            setError(err.message || 'Unable to sign in. Please check your email and password.');
+            setError(getAuthErrorMessage(err, 'Unable to sign in. Please check your email and password.'));
         } finally {
             setLoading(false);
         }
@@ -74,6 +89,7 @@ export default function Login() {
         setGoogleLoading(true);
         try {
             const result = await signInWithPopup(auth, googleProvider);
+            clearGuestSession();
             const user = result.user;
             const username = user.displayName || user.email?.split('@')[0] || 'User';
             localStorage.setItem('criczone_username', username);
@@ -85,11 +101,11 @@ export default function Login() {
                     await signInWithRedirect(auth, googleProvider);
                     return;
                 } catch (redirErr) {
-                    setError(redirErr.message);
+                    setError(getAuthErrorMessage(redirErr, 'Google sign-in failed.'));
                 }
             } else {
                 console.error("Google Login Error:", err);
-                setError(err.message || 'Google sign-in failed.');
+                setError(getAuthErrorMessage(err, 'Google sign-in failed.'));
             }
         } finally {
             setGoogleLoading(false);
@@ -202,6 +218,30 @@ export default function Login() {
                         {loading ? 'Signing In...' : 'Sign In'}
                     </button>
                 </form>
+
+                {!currentUser && (
+                    <div className="guest-access-box">
+                        <button
+                            type="button"
+                            className="guest-access-btn"
+                            disabled={guestExpired}
+                            onClick={() => {
+                                setError('');
+                                const allowed = startGuestSession();
+                                if (allowed) {
+                                    navigate('/home');
+                                } else {
+                                    setError('Your 2-minute guest preview has already ended. Please sign in or create an account.');
+                                }
+                            }}
+                        >
+                            {guestExpired ? 'Guest preview ended' : 'Continue as Guest (2-min preview)'}
+                        </button>
+                        <p className="guest-access-hint">
+                            Guests can view live scores, schedules, and news. Favorites require an account.
+                        </p>
+                    </div>
+                )}
 
                 <div className="auth-footer">
                     <p>New to CricZone? <Link to="/signup">Create new account</Link></p>
