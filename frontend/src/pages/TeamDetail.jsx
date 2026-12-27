@@ -206,7 +206,18 @@ export default function TeamDetail() {
                                 {filteredPlayers.map((p, pIdx) => (
                                     <Link to={`/players/${p.id}?name=${encodeURIComponent(p.name)}`} key={`${p.id}-${pIdx}`} className="team-card player-card">
                                         {p.imageId ? (
-                                            <img src={getImageUrl(p.imageId)} alt={p.name} className="team-flag" style={{ objectFit: 'cover', objectPosition: 'top' }} />
+                                            <img
+                                                src={getImageUrl(p.imageId)}
+                                                alt={p.name}
+                                                className="team-flag"
+                                                style={{ objectFit: 'cover', objectPosition: 'top' }}
+                                                referrerPolicy="no-referrer"
+                                                onError={(e) => {
+                                                    e.target.onerror = null;
+                                                    const initials = (p.name || 'PL').split(' ').map(w => w[0]).join('').slice(0, 2).toUpperCase();
+                                                    e.target.src = `https://placehold.co/120x120/1e293b/ffffff?text=${encodeURIComponent(initials)}`;
+                                                }}
+                                            />
                                         ) : (
                                             <div className="team-flag placeholder" style={{ background: '#1e293b', color: '#fff', display: 'flex', alignItems: 'center', justifyContent: 'center', fontWeight: 700, fontSize: '1.1rem' }}>
                                                 {(p.name || 'PL').split(' ').map(w => w[0]).join('').slice(0, 2).toUpperCase()}

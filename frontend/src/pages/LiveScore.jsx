@@ -15,7 +15,6 @@ export default function LiveScore() {
     const [matches, setMatches] = useState([]);
     const [loading, setLoading] = useState(false);
     const [error, setError] = useState(null);
-    const [lastUpdated, setLastUpdated] = useState(null);
     const [headerText, setHeaderText] = useState('Live & Recent Matches');
     const navigate = useNavigate();
 
@@ -102,7 +101,6 @@ export default function LiveScore() {
             const mergedList = majorFiltered.length > 0 ? majorFiltered : mergedListAll;
 
             setMatches(mergedList);
-            setLastUpdated(new Date());
             const tabTitles = {
                 all: 'Live & Recent Matches',
                 live: 'Live Matches',
@@ -257,11 +255,6 @@ export default function LiveScore() {
                             {loading ? 'Refreshing...' : 'Refresh'}
                         </button>
                     </div>
-                )}
-                {lastUpdated && !searchTerm && (
-                    <p style={{ fontSize: '0.8rem', color: '#64748b', marginTop: '0.5rem' }}>
-                        Auto-refreshes every 30s • Last updated {lastUpdated.toLocaleTimeString()}
-                    </p>
                 )}
             </div>
 

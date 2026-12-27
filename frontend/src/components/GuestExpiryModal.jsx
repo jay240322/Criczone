@@ -36,7 +36,7 @@ export default function GuestExpiryModal({ open }) {
                 <span className="guest-expiry-label">Preview Ended</span>
                 <h2 id="guest-expiry-title">Create an account or sign in to continue</h2>
                 <p id="guest-expiry-desc">
-                    Your 2-minute guest preview has ended. Sign in or create a free CricZone account
+                    Your 1-minute guest preview has ended. Sign in or create a free CricZone account
                     to keep watching live scores, browse schedules and archives, and save your favorites.
                 </p>
                 <div className="guest-expiry-actions">

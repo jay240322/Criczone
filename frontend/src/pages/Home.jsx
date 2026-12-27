@@ -12,7 +12,6 @@ export default function Home() {
     const [news, setNews] = useState([]);
     const [loading, setLoading] = useState(true);
     const [matchError, setMatchError] = useState(null);
-    const [lastUpdated, setLastUpdated] = useState(null);
     const navigate = useNavigate();
 
     const loadHomeData = async (isBackground = false, isMountedRef = { current: true }) => {
@@ -119,7 +118,6 @@ export default function Home() {
             });
 
             setMatches(matchList);
-            setLastUpdated(new Date());
 
             if (matchResp.error && matchList.length === 0) {
                 setMatchError('Unable to load live scores right now.');
@@ -168,11 +166,6 @@ export default function Home() {
         <>
             <div className="heading">
                 <h2>Live &amp; Recent Scores</h2>
-                {lastUpdated && (
-                    <span className="heading-updated">
-                        Auto-refreshes every 30s · Updated {lastUpdated.toLocaleTimeString()}
-                    </span>
-                )}
             </div>
 
             <div className="livescore-wrapper">

@@ -221,11 +221,11 @@ export default function Signup() {
                                 if (allowed) {
                                     navigate('/home');
                                 } else {
-                                    setError('Your 2-minute guest preview has already ended. Please sign in or create an account.');
+                                    setError('Your 1-minute guest preview has already ended. Please sign in or create an account.');
                                 }
                             }}
                         >
-                            {guestExpired ? 'Guest preview ended' : 'Continue as Guest (2-min preview)'}
+                            {guestExpired ? 'Guest preview ended' : 'Continue as Guest (1-min preview)'}
                         </button>
                         <p className="guest-access-hint">
                             Guests can view live scores, schedules, and news. Favorites require an account.

@@ -20,7 +20,7 @@ function getMockPlayer(id, passedName = '') {
     return {
         id: id.toString(),
         name: playerName,
-        faceImageId: id.toString(),
+        faceImageId: null,
         role: role,
         DoBFormat: "Nov 05, 1988 (37 years)",
         intlTeam: intlTeam,

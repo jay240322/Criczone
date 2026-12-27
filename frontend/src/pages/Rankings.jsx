@@ -94,7 +94,13 @@ export default function Rankings() {
                                                     src={getImageUrl(item.faceImageId)}
                                                     alt={item.name}
                                                     className="player-img"
-                                                    onError={(e) => e.target.style.background = '#444'}
+                                                    style={{ objectFit: 'cover', objectPosition: 'top' }}
+                                                    referrerPolicy="no-referrer"
+                                                    onError={(e) => {
+                                                        e.target.onerror = null;
+                                                        const initials = (item.name || 'PL').split(' ').map(w => w[0]).join('').slice(0, 2).toUpperCase();
+                                                        e.target.src = `https://placehold.co/96x96/1e293b/ffffff?text=${encodeURIComponent(initials)}`;
+                                                    }}
                                                 />
                                             ) : (
                                                 <div

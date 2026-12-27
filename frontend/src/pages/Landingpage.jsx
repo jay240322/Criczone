@@ -91,7 +91,7 @@ export default function LandingPage() {
                     <div className="hero-copy">
                         <h1>Follow live cricket scores, schedules, and every scorecard.</h1>
                         <p className="landing-lead">
-                            Track international and league fixtures with 30-second live updates,
+                            Track international and league fixtures with live scores,
                             searchable match scorecards, cricket news, and ICC rankings in one fast scoreboard.
                         </p>
                         <div className="landing-actions">
@@ -113,7 +113,7 @@ export default function LandingPage() {
                                         className="landing-cta-secondary"
                                         onClick={handleGuestEntry}
                                     >
-                                        {guestExpired ? 'Sign in to Continue' : 'Continue as Guest (2 min)'}
+                                        {guestExpired ? 'Sign in to Continue' : 'Continue as Guest (1 min)'}
                                     </button>
                                 </>
                             )}
@@ -203,7 +203,7 @@ export default function LandingPage() {
                 <section className="landing-highlights" aria-label="Platform capabilities">
                     <div className="highlight-row">
                         <h2>Live Scoreboard</h2>
-                        <p>Scores refresh every 30 seconds with team totals, overs, match format, and status across international and domestic leagues.</p>
+                        <p>Follow live scores with team totals, overs, match format, and status across international and domestic leagues.</p>
                     </div>
                     <div className="highlight-row">
                         <h2>Searchable Archives &amp; News</h2>
@@ -218,12 +218,12 @@ export default function LandingPage() {
                 <section className="landing-access" aria-label="Guest preview versus account access">
                     <div className="access-column">
                         <h3>Guest Preview</h3>
-                        <p className="access-sub">Quick look with a 2-minute timer</p>
+                        <p className="access-sub">Quick look with a 1-minute timer</p>
                         <ul>
                             <li>View live scores, schedules, news, and rankings</li>
                             <li>Open match scorecards and player profiles</li>
                             <li>Cannot save favorites or edit a profile</li>
-                            <li>Prompts to sign in after 2 minutes</li>
+                            <li>Prompts to sign in after 1 minute</li>
                         </ul>
                         <button
                             type="button"

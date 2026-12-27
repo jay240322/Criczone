@@ -1760,21 +1760,31 @@ router.get('/players/sync', async (req, res) => {
     if (!id) return res.status(400).json({ message: "Player ID is required" });
 
     try {
-        // 1. Check MongoDB Player collection first
-        const cached = await Player.findOne({ id: id.toString() }).lean();
-        if (cached && cached.stats && cached.imageId && cached.bio) {
+        const cleanName = typeof queryName === 'string' ? queryName.trim() : '';
+        const nameRegex = cleanName
+            ? new RegExp(`^${cleanName.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}$`, 'i')
+            : null;
+
+        // 1. Check MongoDB Player collection by ID first, then by exact player name so
+        //    clicking the same player from Rankings and Teams always opens the same profile.
+        let cached = await Player.findOne({ id: id.toString() }).lean();
+        if ((!cached || !cached.stats || !cached.bio) && nameRegex) {
+            const byName = await Player.findOne({ name: nameRegex, stats: { $exists: true, $ne: null } }).lean();
+            if (byName) cached = byName;
+        }
+        if (cached && cached.stats && cached.bio && !String(cached.stats?.bio || '').includes('stable data fallback')) {
             return res.json({ data: cached.stats || cached, source: 'local-db' });
         }
 
-        // 2. Check historical matches archive in MongoDB for real player stats
-        const historicalProfile = await getHistoricalPlayerProfile(id, queryName);
+        // 2. Check historical matches archive in MongoDB for real player stats (canonical by name/id)
+        const historicalProfile = await getHistoricalPlayerProfile(id, cleanName);
         if (historicalProfile) {
-            const wiki = await fetchPlayerWikiInfo(historicalProfile.name, queryName);
+            const wiki = await fetchPlayerWikiInfo(historicalProfile.name, cleanName);
             const enriched = {
                 ...historicalProfile,
                 name: wiki.fullName || historicalProfile.name,
-                faceImageId: wiki.imageUrl || cached?.imageId || null,
-                imageId: wiki.imageUrl || cached?.imageId || null,
+                faceImageId: wiki.imageUrl || (cached?.imageId && String(cached.imageId).startsWith('http') ? cached.imageId : null),
+                imageId: wiki.imageUrl || (cached?.imageId && String(cached.imageId).startsWith('http') ? cached.imageId : null),
                 bio: [wiki.bio, historicalProfile.bio].filter(Boolean).join('')
             };
 
@@ -1796,14 +1806,14 @@ router.get('/players/sync', async (req, res) => {
         }
 
         // 3. If not in historical archive, try Wikipedia profile for ranked/known players
-        if (queryName) {
-            const wiki = await fetchPlayerWikiInfo(queryName);
+        if (cleanName) {
+            const wiki = await fetchPlayerWikiInfo(cleanName);
             if (wiki.imageUrl || wiki.bio) {
                 const wikiProfile = {
                     id: id.toString(),
-                    name: wiki.fullName || queryName,
-                    faceImageId: wiki.imageUrl,
-                    imageId: wiki.imageUrl,
+                    name: wiki.fullName || cleanName,
+                    faceImageId: wiki.imageUrl || null,
+                    imageId: wiki.imageUrl || null,
                     bio: wiki.bio || 'No biography available.'
                 };
                 return res.json({ data: wikiProfile, source: 'wikipedia' });

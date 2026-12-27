@@ -5,11 +5,12 @@ export default function SportScoreAttribution({ className = '' }) {
         <div
             className={`sportscore-attribution ${className}`}
             style={{
-                fontSize: '0.78rem',
+                fontSize: '0.82rem',
                 color: '#64748b',
-                textAlign: 'right',
-                marginTop: '8px',
-                padding: '4px 0'
+                textAlign: 'center',
+                width: '100%',
+                margin: '16px auto 8px',
+                padding: '6px 0'
             }}
         >
             Live scores &amp; fixtures{' '}

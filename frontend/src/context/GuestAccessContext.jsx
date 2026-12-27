@@ -5,7 +5,7 @@ import { auth } from '../firebase';
 const GUEST_MODE_KEY = 'criczone_guest_mode';
 const GUEST_START_KEY = 'criczone_guest_started_at';
 const GUEST_EXPIRED_KEY = 'criczone_guest_expired';
-const GUEST_DURATION_MS = 2 * 60 * 1000; // 2 minutes
+const GUEST_DURATION_MS = 1 * 60 * 1000; // 1 minute
 
 const GuestAccessContext = createContext(null);
 
