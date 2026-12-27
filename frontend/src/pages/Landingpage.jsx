@@ -4,7 +4,7 @@ import { getHybridMatches } from '../api/cricapi';
 import { isMajorMatch, getTeamFlagUrl, getTeamInitials } from '../utils/teamFlags';
 import { useGuestAccess } from '../context/GuestAccessContext';
 import SportScoreAttribution from '../components/SportScoreAttribution';
-import logo from '../assets/crickzone-logo.jpg';
+import logo from '../assets/crickzone-logo.png';
 import './Css/landingpage.css';
 
 function extractMatches(resp) {

@@ -4,6 +4,29 @@ const { VALID_CATEGORIES, syncAllOfficialVideos } = require('../services/youtube
 // Short in-memory TTL cache for public video listing
 const listCache = new Map();
 const LIST_CACHE_TTL_MS = 60 * 1000;
+let autoSyncPromise = null;
+let lastAutoSyncAttempt = 0;
+const AUTO_SYNC_COOLDOWN_MS = 5 * 60 * 1000;
+
+async function ensureVideosSeeded() {
+    const activeCount = await Video.countDocuments({ isActive: true });
+    if (activeCount > 0) return;
+    if (Date.now() - lastAutoSyncAttempt < AUTO_SYNC_COOLDOWN_MS) return;
+    if (!autoSyncPromise) {
+        lastAutoSyncAttempt = Date.now();
+        autoSyncPromise = syncAllOfficialVideos()
+            .then(() => {
+                clearVideoCache();
+            })
+            .catch((err) => {
+                console.warn('[Video Controller] Auto-sync failed:', err.message);
+            })
+            .finally(() => {
+                autoSyncPromise = null;
+            });
+    }
+    await autoSyncPromise;
+}
 
 function clearVideoCache() {
     listCache.clear();
@@ -61,6 +84,7 @@ async function getVideos(req, res) {
         }
 
         const skip = (page - 1) * limit;
+        await ensureVideosSeeded();
         const [videos, total] = await Promise.all([
             Video.find(filter)
                 .sort({ publishedAt: -1 })
@@ -130,6 +154,7 @@ async function getAdminVideos(req, res) {
         if (statusFilter === 'hidden') filter.isActive = false;
 
         const skip = (page - 1) * limit;
+        await ensureVideosSeeded();
         const [videos, total] = await Promise.all([
             Video.find(filter).sort({ publishedAt: -1 }).skip(skip).limit(limit).select('-__v').lean(),
             Video.countDocuments(filter)

@@ -4,7 +4,7 @@ import { auth } from '../firebase';
 import { getUserById } from '../api/cricapi';
 import { onAuthStateChanged } from 'firebase/auth';
 import { useGuestAccess } from '../context/GuestAccessContext';
-import logo from '../assets/crickzone-logo.jpg';
+import logo from '../assets/crickzone-logo.png';
 import './Navbar.css';
 
 function formatGuestTime(totalSeconds) {
