@@ -1107,6 +1107,32 @@ router.get('/scores/:matchId', async (req, res) => {
                             matchObj.scoreCard = upcomingCards;
                         }
                     }
+                    // Persist live/completed match snapshot to MongoDB so it remains searchable in the future
+                    if (hasCompletedInnings || isCompletedOrStarted) {
+                        Score.findOneAndUpdate(
+                            { matchId: req.params.matchId },
+                            {
+                                $set: {
+                                    matchId: req.params.matchId,
+                                    seriesName: matchObj.seriesName,
+                                    matchDesc: matchObj.matchDesc,
+                                    matchFormat: matchObj.matchFormat,
+                                    startDate: matchObj.startDate,
+                                    state: matchObj.state,
+                                    status: matchObj.status,
+                                    venue: matchObj.venue,
+                                    source: 'sportscore',
+                                    team1: matchObj.team1,
+                                    team2: matchObj.team2,
+                                    json: ssJson
+                                }
+                            },
+                            { upsert: true }
+                        ).catch((saveErr) => {
+                            console.warn(`[API] Could not persist match ${req.params.matchId}:`, saveErr.message);
+                        });
+                    }
+
                     return res.json(matchObj);
                 }
             } catch (ssErr) {
