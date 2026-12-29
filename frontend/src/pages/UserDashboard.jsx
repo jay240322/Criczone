@@ -17,6 +17,7 @@ export default function UserDashboard() {
     const [isDarkMode, setIsDarkMode] = useState(false);
     const [favorites, setFavorites] = useState({ players: [], videos: [], scorecards: [] });
     const [activeTab, setActiveTab] = useState('players');
+    const [showLogoutConfirm, setShowLogoutConfirm] = useState(false);
     const navigate = useNavigate();
 
     useEffect(() => {
@@ -100,11 +101,21 @@ export default function UserDashboard() {
         }
     };
 
+    useEffect(() => {
+        if (!showLogoutConfirm) return;
+        const onKeyDown = (e) => {
+            if (e.key === 'Escape') setShowLogoutConfirm(false);
+        };
+        window.addEventListener('keydown', onKeyDown);
+        return () => window.removeEventListener('keydown', onKeyDown);
+    }, [showLogoutConfirm]);
+
     const handleLogout = async () => {
         try {
             await signOut(auth);
             localStorage.removeItem('criczone_username');
-            navigate('/');
+            setShowLogoutConfirm(false);
+            navigate('/', { replace: true });
         } catch (error) {
             console.error("Error logging out:", error);
         }
@@ -257,13 +268,48 @@ export default function UserDashboard() {
 
                     {currentUser && (
                         <div className="logout-section">
-                            <button type="button" className="btn-logout" onClick={handleLogout}>
+                            <button
+                                type="button"
+                                className="btn-logout"
+                                onClick={() => setShowLogoutConfirm(true)}
+                            >
                                 Log Out
                             </button>
                         </div>
                     )}
                 </div>
             </div>
+
+            {showLogoutConfirm && (
+                <div
+                    className="logout-modal-backdrop"
+                    role="dialog"
+                    aria-modal="true"
+                    aria-labelledby="logout-modal-title"
+                    onClick={() => setShowLogoutConfirm(false)}
+                >
+                    <div className="logout-modal-card" onClick={(e) => e.stopPropagation()}>
+                        <h3 id="logout-modal-title">Log out of CricZone?</h3>
+                        <p>You will need to sign in again to access your favorites and saved profile.</p>
+                        <div className="logout-modal-actions">
+                            <button
+                                type="button"
+                                className="logout-modal-cancel"
+                                onClick={() => setShowLogoutConfirm(false)}
+                            >
+                                Cancel
+                            </button>
+                            <button
+                                type="button"
+                                className="logout-modal-confirm"
+                                onClick={handleLogout}
+                            >
+                                Log Out
+                            </button>
+                        </div>
+                    </div>
+                </div>
+            )}
         </div>
     );
 }

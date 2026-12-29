@@ -4,6 +4,7 @@ import { getHybridMatches } from '../api/cricapi';
 import { isMajorMatch, getTeamFlagUrl, getTeamInitials } from '../utils/teamFlags';
 import { useGuestAccess } from '../context/GuestAccessContext';
 import SportScoreAttribution from '../components/SportScoreAttribution';
+import Loader from '../components/Loader';
 import logo from '../assets/crickzone-logo.png';
 import './Css/landingpage.css';
 
@@ -27,10 +28,16 @@ function extractMatches(resp) {
 
 export default function LandingPage() {
     const navigate = useNavigate();
-    const { currentUser, guestExpired, startGuestSession } = useGuestAccess();
+    const { currentUser, authReady, guestExpired, startGuestSession } = useGuestAccess();
     const [previewMatches, setPreviewMatches] = useState([]);
     const [previewLoading, setPreviewLoading] = useState(true);
     const [previewError, setPreviewError] = useState(false);
+
+    useEffect(() => {
+        if (authReady && currentUser) {
+            navigate('/home', { replace: true });
+        }
+    }, [authReady, currentUser, navigate]);
 
     useEffect(() => {
         let active = true;
@@ -63,6 +70,10 @@ export default function LandingPage() {
             navigate('/login');
         }
     };
+
+    if (!authReady || currentUser) {
+        return <Loader message="Loading CricZone..." />;
+    }
 
     return (
         <div className="landing-shell">

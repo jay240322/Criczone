@@ -1925,14 +1925,26 @@ router.get('/players/sync', async (req, res) => {
 
 async function enrichRankingsWithPhotos(rankList = []) {
     return Promise.all(rankList.map(async (item) => {
-        const cachedP = await Player.findOne({
-            $or: [{ id: String(item.id) }, { name: new RegExp('^' + item.name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '$', 'i') }]
+        const cleanName = String(item.name || '').trim();
+        if (!cleanName) return { ...item, faceImageId: null };
+        const nameRegex = new RegExp('^' + cleanName.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '$', 'i');
+
+        // Match strictly by exact player name and prefer verified HTTPS portraits
+        const cachedHttps = await Player.findOne({
+            name: nameRegex,
+            imageId: { $regex: /^https?:\/\//i }
         }).lean();
-        if (cachedP && cachedP.imageId) {
-            return { ...item, faceImageId: cachedP.imageId };
+        if (cachedHttps && cachedHttps.imageId) {
+            return { ...item, faceImageId: cachedHttps.imageId };
         }
-        const wiki = await fetchPlayerWikiInfo(item.name);
-        return wiki.imageUrl ? { ...item, faceImageId: wiki.imageUrl } : item;
+
+        const wiki = await fetchPlayerWikiInfo(cleanName);
+        if (wiki && wiki.imageUrl) {
+            return { ...item, faceImageId: wiki.imageUrl };
+        }
+
+        // Do not fall back to mismatched numeric IDs that can show wrong player photos
+        return { ...item, faceImageId: null };
     }));
 }
 

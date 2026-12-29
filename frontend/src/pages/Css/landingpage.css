@@ -1,6 +1,6 @@
 :root {
-    --cz-green: #15803d;
-    --cz-green-dark: #166534;
+    --cz-green: #059669;
+    --cz-green-dark: #047857;
     --cz-bg: #f8fafc;
     --cz-surface: #ffffff;
     --cz-ink: #0f172a;
@@ -22,13 +22,14 @@
     max-width: 1160px;
     width: 100%;
     margin: 0 auto;
-    padding: 18px 24px;
+    padding: 16px 24px;
     display: flex;
     align-items: center;
     justify-content: space-between;
     gap: 16px;
     box-sizing: border-box;
     border-bottom: 1px solid var(--cz-border);
+    background: var(--cz-surface);
 }
 
 .landing-brand {
@@ -76,14 +77,14 @@
 
 .landing-nav a.landing-nav-cta {
     color: #ffffff;
-    background: var(--cz-green);
-    padding: 8px 14px;
+    background: var(--cz-ink);
+    padding: 8px 16px;
     border-radius: 6px;
     font-weight: 600;
 }
 
 .landing-nav a.landing-nav-cta:hover {
-    background: var(--cz-green-dark);
+    background: var(--cz-green);
     color: #ffffff;
 }
 
@@ -151,13 +152,13 @@
 
 .landing-cta-primary {
     color: #ffffff;
-    background: var(--cz-green);
-    border: 1px solid var(--cz-green);
+    background: var(--cz-ink);
+    border: 1px solid var(--cz-ink);
 }
 
 .landing-cta-primary:hover {
-    background: var(--cz-green-dark);
-    border-color: var(--cz-green-dark);
+    background: var(--cz-green);
+    border-color: var(--cz-green);
 }
 
 .landing-cta-secondary {

@@ -231,6 +231,108 @@
     justify-content: center;
 }
 
+.logout-modal-backdrop {
+    position: fixed;
+    inset: 0;
+    z-index: 9999;
+    background: rgba(15, 23, 42, 0.65);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 20px;
+    box-sizing: border-box;
+}
+
+.logout-modal-card {
+    width: 100%;
+    max-width: 390px;
+    background: #ffffff;
+    color: #0f172a;
+    border-radius: 12px;
+    border: 1px solid #e2e8f0;
+    box-shadow: 0 20px 44px rgba(15, 23, 42, 0.28);
+    padding: 26px 24px;
+    text-align: center;
+    box-sizing: border-box;
+}
+
+.logout-modal-card h3 {
+    margin: 0 0 8px;
+    font-size: 1.25rem;
+    font-weight: 800;
+    color: #0f172a;
+}
+
+.logout-modal-card p {
+    margin: 0 0 22px;
+    font-size: 0.92rem;
+    line-height: 1.5;
+    color: #475569;
+}
+
+.logout-modal-actions {
+    display: flex;
+    gap: 10px;
+    justify-content: center;
+}
+
+.logout-modal-cancel,
+.logout-modal-confirm {
+    flex: 1;
+    min-height: 44px;
+    padding: 0 16px;
+    border-radius: 8px;
+    font-size: 0.92rem;
+    font-weight: 700;
+    cursor: pointer;
+    font-family: inherit;
+    transition: background-color 0.15s ease, border-color 0.15s ease;
+}
+
+.logout-modal-cancel {
+    background: #f8fafc;
+    color: #0f172a;
+    border: 1px solid #cbd5e1;
+}
+
+.logout-modal-cancel:hover {
+    background: #f1f5f9;
+    border-color: #0f172a;
+}
+
+.logout-modal-confirm {
+    background: #dc2626;
+    color: #ffffff;
+    border: 1px solid #dc2626;
+}
+
+.logout-modal-confirm:hover {
+    background: #b91c1c;
+    border-color: #b91c1c;
+}
+
+.logout-modal-cancel:focus-visible,
+.logout-modal-confirm:focus-visible {
+    outline: 2px solid #059669;
+    outline-offset: 2px;
+}
+
+body.dark-theme .logout-modal-card {
+    background: #1e293b;
+    border-color: #334155;
+    color: #f8fafc;
+}
+
+body.dark-theme .logout-modal-card p {
+    color: #cbd5e1;
+}
+
+body.dark-theme .logout-modal-cancel {
+    background: #0f172a;
+    border-color: #475569;
+    color: #f8fafc;
+}
+
 /* Theme Toggle */
 .theme-toggle,
 .theme-toggle-btn {
