@@ -1017,7 +1017,58 @@ router.get('/scores/:matchId', async (req, res) => {
                     );
 
                     if (Array.isArray(playerScoreCard) && playerScoreCard.length > 0) {
-                        matchObj.scoreCard = playerScoreCard;
+                        matchObj.scoreCard = [...playerScoreCard];
+                        // In live 1st innings, also show the bowling/yet-to-bat team's batters with 0 stats
+                        if (matchObj.scoreCard.length === 1) {
+                            const firstBatName = (matchObj.scoreCard[0].batTeamDetails?.batTeamName || '').toLowerCase();
+                            const t1Name = matchObj.team1?.name || ssJson.home || 'Team 1';
+                            const t2Name = matchObj.team2?.name || ssJson.away || 'Team 2';
+                            const isT1Batting = firstBatName === t1Name.toLowerCase() || (firstBatName && t1Name.toLowerCase().includes(firstBatName));
+                            const secondTeamName = isT1Batting ? t2Name : t1Name;
+                            const secondLineup = isT1Batting ? ssJson.lineups?.away : ssJson.lineups?.home;
+
+                            let secondPlayers = Array.isArray(secondLineup) && secondLineup.length > 0
+                                ? secondLineup.map((p) => ({ id: p.slug || p.id || p.name || p, name: p.name || p }))
+                                : [];
+
+                            // Reuse bowlers already listed in inning 1 + historical squad so batters appear cleanly
+                            const bowlersFromInn1 = (matchObj.scoreCard[0].bowler || []).map((b) => ({
+                                id: b.id || b.name,
+                                name: b.name
+                            }));
+                            if (secondPlayers.length === 0) {
+                                const hist = await getHistoricalPlayersForTeam(secondTeamName).catch(() => []);
+                                const seen = new Set(bowlersFromInn1.map((b) => String(b.name || '').toLowerCase()));
+                                secondPlayers = [...bowlersFromInn1];
+                                (hist || []).forEach((p) => {
+                                    const key = String(p.name || '').toLowerCase();
+                                    if (key && !seen.has(key)) {
+                                        seen.add(key);
+                                        secondPlayers.push(p);
+                                    }
+                                });
+                            }
+
+                            if (secondPlayers.length > 0) {
+                                matchObj.scoreCard.push({
+                                    inningsId: 2,
+                                    batTeamDetails: { batTeamName: secondTeamName },
+                                    scoreDetails: { runs: 0, wickets: 0, overs: 0 },
+                                    extras: { total: 0 },
+                                    batsman: secondPlayers.slice(0, 11).map((p) => ({
+                                        id: p.id || p.name,
+                                        name: p.name,
+                                        runs: 0,
+                                        balls: 0,
+                                        fours: 0,
+                                        sixes: 0,
+                                        strikeRate: '0.00',
+                                        outDesc: 'yet to bat'
+                                    })),
+                                    bowler: []
+                                });
+                            }
+                        }
                     } else if (hasCompletedInnings || isCompletedOrStarted) {
                         // Build complete innings summary cards from every recorded innings (supports Tests, ODIs, T20s, Super Overs)
                         const t1Name = matchObj.team1?.name || ssJson.home || 'Team 1';

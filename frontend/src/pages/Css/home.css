@@ -52,38 +52,35 @@
 }
 
 .livescore-wrapper {
-    display: flex;
-    gap: 20px;
-    padding: 16px 32px 32px;
-    overflow-x: auto;
-    scroll-behavior: smooth;
-    -ms-overflow-style: none;
-    scrollbar-width: none;
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(300px, 1fr));
+    gap: 18px;
+    padding: 12px 32px 28px;
+    max-width: 1280px;
+    margin: 0 auto;
+    box-sizing: border-box;
 }
 
-.livescore-wrapper::-webkit-scrollbar {
-    display: none;
-}
-
-/* Vertical Scorecard Design */
+/* Scorecard Design */
 .scorecard.vertical-card {
-    min-width: 320px;
-    max-width: 320px;
+    width: 100%;
+    min-width: 0;
+    max-width: none;
     padding: 0;
-    border-radius: 12px;
+    border-radius: 10px;
     background: #ffffff;
-    box-shadow: 0 4px 12px rgba(0, 0, 0, 0.06);
+    box-shadow: 0 2px 8px rgba(15, 23, 42, 0.04);
     display: flex;
     flex-direction: column;
     overflow: hidden;
     border: 1px solid #e2e8f0;
-    font-family: 'Segoe UI', 'Roboto', sans-serif;
-    transition: transform 0.2s ease, box-shadow 0.2s ease;
+    font-family: inherit;
+    transition: border-color 0.15s ease, box-shadow 0.15s ease;
 }
 
 .scorecard.vertical-card:hover {
-    transform: translateY(-2px);
-    box-shadow: 0 8px 16px rgba(0, 0, 0, 0.1);
+    border-color: #cbd5e1;
+    box-shadow: 0 6px 16px rgba(15, 23, 42, 0.08);
 }
 
 /* Header */
