@@ -1,113 +1,103 @@
 /* ScorecardDetails.css */
 body {
-    background-color: #f0f2f5;
-    /* Slightly darker cool grey for contrast */
-    color: #1a202c;
-    font-family: 'Inter', -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+    background-color: #f8fafc;
+    color: #0f172a;
+    font-family: 'Google Sans', 'Google Sans Flex', 'Open Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
 }
 
 .scorecard-details-container {
-    padding: 30px 20px;
-    margin-top: 80px;
-    max-width: 95%;
-    /* Constrain width for better readability */
+    padding: 16px 20px 32px;
+    margin-top: 0;
+    max-width: 1080px;
     margin-left: auto;
     margin-right: auto;
+    box-sizing: border-box;
 }
 
 /* --- Header Section --- */
 .match-header {
-    background: linear-gradient(135deg, #ffffff 0%, #f8f9fa 100%);
-    border-radius: 16px;
-    padding: 35px 30px;
-    box-shadow: 0 8px 30px rgba(0, 0, 0, 0.08);
-    /* Softer, deeper shadow */
-    margin-bottom: 30px;
+    background: #ffffff;
+    border-radius: 12px;
+    padding: 24px 28px;
+    box-shadow: 0 2px 10px rgba(15, 23, 42, 0.04);
+    margin-bottom: 20px;
     text-align: center;
     position: relative;
-    border: 1px solid rgba(255, 255, 255, 0.5);
+    border: 1px solid #e2e8f0;
 }
 
 .series-title {
-    font-size: 0.85rem;
-    font-weight: 600;
-    color: #64748b;
-    text-transform: uppercase;
-    letter-spacing: 1.2px;
-    margin-bottom: 25px;
+    font-size: 0.8rem;
+    font-weight: 700;
+    color: #475569;
+    letter-spacing: 0.04em;
+    margin-bottom: 20px;
     display: inline-block;
-    background: #e2e8f0;
+    background: #f1f5f9;
     padding: 4px 12px;
-    border-radius: 20px;
+    border-radius: 6px;
 }
 
 .teams-wrapper {
     display: flex;
     justify-content: center;
     align-items: center;
-    gap: 100px;
-    margin-bottom: 25px;
+    gap: 56px;
+    margin-bottom: 20px;
+    flex-wrap: wrap;
 }
 
 .team-block {
     display: flex;
     flex-direction: column;
     align-items: center;
-    width: 150px;
-    /* Fixed width to prevent jumping */
+    min-width: 160px;
+    max-width: 260px;
 }
 
 .match-detail-flag {
     width: 80px;
-    height: 50px;
-    object-fit: fill;
-    border-radius: 4px;
+    height: 52px;
+    object-fit: cover;
+    border-radius: 6px;
     background-color: transparent;
-    box-shadow: 0 4px 12px rgba(0, 0, 0, 0.15);
-    margin-bottom: 15px;
-    transition: transform 0.3s ease;
-}
-
-.match-detail-flag:hover {
-    transform: scale(1.05);
-    cursor: pointer;
-    /* Subtle zoom on hover */
+    border: 1px solid #e2e8f0;
+    margin-bottom: 10px;
 }
 
 .team-name-large {
-    font-size: 1.4rem;
+    font-size: 1.35rem;
     font-weight: 800;
-    color: #1e293b;
+    color: #0f172a;
     margin: 0;
-    line-height: 1.2;
+    line-height: 1.25;
 }
 
 .vs-badge {
-    font-size: 1rem;
-    font-weight: 900;
-    color: #94a3b8;
+    font-size: 0.85rem;
+    font-weight: 800;
+    color: #64748b;
     background: #f1f5f9;
-    width: 45px;
-    height: 45px;
+    border: 1px solid #e2e8f0;
+    width: 40px;
+    height: 40px;
     display: flex;
     align-items: center;
     justify-content: center;
     border-radius: 50%;
-    margin-top: -30px;
-    /* Align visually with flags */
+    flex-shrink: 0;
 }
 
 .status-badge {
     display: inline-block;
-    color: #d32f2f;
-    /* Live red/ Status color */
+    color: #065f46;
     font-weight: 700;
-    font-size: 1rem;
-    margin-top: 10px;
-    padding: 6px 16px;
-    background: rgba(211, 47, 47, 0.08);
-    /* Light red tint */
-    border-radius: 20px;
+    font-size: 0.94rem;
+    margin-top: 8px;
+    padding: 6px 14px;
+    background: #ecfdf5;
+    border: 1px solid #a7f3d0;
+    border-radius: 6px;
 }
 
 .match-meta {

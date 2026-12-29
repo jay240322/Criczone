@@ -26,6 +26,9 @@ const ScoreSchema = new mongoose.Schema({
         score: String
     },
 
+    // Compact player-by-player batting & bowling scorecard
+    scoreCard: { type: Array, default: undefined },
+
     // Full Detail for Historical Matches
     json: { type: Object } // Store the entire original JSON for full fidelity
 }, { timestamps: true });
