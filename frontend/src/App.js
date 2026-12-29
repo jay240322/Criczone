@@ -33,12 +33,14 @@ function AppGuard({ children }) {
   return children;
 }
 
+const ADMIN_ROUTE = process.env.REACT_APP_ADMIN_ROUTE || '/admin@criczone';
+
 function AppContent() {
   const location = useLocation();
   const { guestExpired } = useGuestAccess();
   const isLandingPage = location.pathname === '/';
   const isAuthPage = location.pathname === '/login' || location.pathname === '/signup';
-  const isAdminPage = location.pathname === '/admin@criczone';
+  const isAdminPage = location.pathname === ADMIN_ROUTE;
   const showShell = !isLandingPage && !isAuthPage && !isAdminPage;
   const showGuestBlocker = guestExpired && showShell;
 
@@ -51,7 +53,7 @@ function AppContent() {
           <Route path="/" element={<LandingPage />} />
           <Route path="/login" element={<Login />} />
           <Route path="/signup" element={<Signup />} />
-          <Route path="/admin@criczone" element={<AdminPanel />} />
+          <Route path={ADMIN_ROUTE} element={<AdminPanel />} />
 
           <Route path="/home" element={<AppGuard><Home /></AppGuard>} />
           <Route path="/livescore" element={<AppGuard><LiveScore /></AppGuard>} />
