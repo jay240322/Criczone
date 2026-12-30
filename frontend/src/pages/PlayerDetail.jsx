@@ -65,6 +65,7 @@ export default function PlayerDetail() {
 
     const imageId = pData.faceImageId || pData.imageId;
     const dob = pData.DoBFormat;
+    const birthPlace = pData.birthPlace || '';
     const teams = pData.teamNameIds ? pData.teamNameIds.map(t => t.teamName).join(', ') : (pData.intlTeam || '');
     const role = pData.role || '';
     const batStyle = pData.bat || pData.battingStyle || '';
@@ -109,6 +110,7 @@ export default function PlayerDetail() {
                             <div className="player-facts-row">
                                 {role && <span><strong>Role:</strong> {role}</span>}
                                 {dob && <span><strong>Born:</strong> {dob}</span>}
+                                {birthPlace && <span><strong>Birthplace:</strong> {birthPlace}</span>}
                                 {batStyle && <span><strong>Batting:</strong> {batStyle}</span>}
                                 {bowlStyle && <span><strong>Bowling:</strong> {bowlStyle}</span>}
                             </div>

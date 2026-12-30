@@ -1784,6 +1784,72 @@ async function getHistoricalPlayerProfile(idOrName, queryName = '') {
 
 const wikiPlayerCache = new Map();
 
+async function fetchWikidataDetails(wikibaseItem, headers) {
+    if (!wikibaseItem || !/^Q\d+$/i.test(wikibaseItem)) return {};
+    try {
+        const entityUrl = `https://www.wikidata.org/w/api.php?action=wbgetentities&ids=${encodeURIComponent(wikibaseItem)}&props=claims&format=json`;
+        const resp = await fetch(entityUrl, { headers });
+        if (!resp.ok) return {};
+        const data = await resp.json();
+        const claims = data?.entities?.[wikibaseItem]?.claims || {};
+
+        let dob = null;
+        const dobRaw = claims.P569?.[0]?.mainsnak?.datavalue?.value?.time;
+        if (dobRaw) {
+            const m = String(dobRaw).match(/^\+?(\d{4})-(\d{2})-(\d{2})/);
+            if (m) {
+                const year = parseInt(m[1], 10);
+                const month = parseInt(m[2], 10);
+                const day = parseInt(m[3], 10);
+                const d = new Date(Date.UTC(year, month - 1, day));
+                if (!isNaN(d.getTime())) {
+                    const now = new Date();
+                    let age = now.getUTCFullYear() - year;
+                    const monthDiff = now.getUTCMonth() - (month - 1);
+                    if (monthDiff < 0 || (monthDiff === 0 && now.getUTCDate() < day)) {
+                        age -= 1;
+                    }
+                    const formatted = d.toLocaleDateString('en-US', {
+                        month: 'short',
+                        day: 'numeric',
+                        year: 'numeric',
+                        timeZone: 'UTC'
+                    });
+                    dob = age > 0 && age < 120 ? `${formatted} (${age} years)` : formatted;
+                }
+            }
+        }
+
+        const birthPlaceId = claims.P19?.[0]?.mainsnak?.datavalue?.value?.id;
+        const countryId = claims.P27?.[0]?.mainsnak?.datavalue?.value?.id;
+        const bowlingId = claims.P2545?.[0]?.mainsnak?.datavalue?.value?.id;
+
+        const labelIds = [birthPlaceId, countryId, bowlingId].filter(Boolean);
+        let labelsMap = {};
+        if (labelIds.length > 0) {
+            const lblUrl = `https://www.wikidata.org/w/api.php?action=wbgetentities&ids=${encodeURIComponent(labelIds.join('|'))}&props=labels&languages=en&format=json`;
+            const lblResp = await fetch(lblUrl, { headers });
+            if (lblResp.ok) {
+                const lblData = await lblResp.json();
+                for (const id of labelIds) {
+                    const val = lblData?.entities?.[id]?.labels?.en?.value;
+                    if (val) labelsMap[id] = val;
+                }
+            }
+        }
+
+        return {
+            DoBFormat: dob,
+            birthPlace: birthPlaceId ? (labelsMap[birthPlaceId] || null) : null,
+            country: countryId ? (labelsMap[countryId] || null) : null,
+            bowlingStyle: bowlingId ? (labelsMap[bowlingId] || null) : null
+        };
+    } catch (err) {
+        console.warn(`[Wikidata] Failed for ${wikibaseItem}:`, err.message);
+        return {};
+    }
+}
+
 async function fetchPlayerWikiInfo(playerName, fallbackName = '') {
     const queryTarget = (fallbackName || playerName || '').trim();
     if (!queryTarget) return { imageUrl: null, bio: null, fullName: null };
@@ -1793,7 +1859,7 @@ async function fetchPlayerWikiInfo(playerName, fallbackName = '') {
         return wikiPlayerCache.get(cacheKey);
     }
 
-    const headers = { 'User-Agent': 'CricZone/1.0 (https://sportscore.com/)' };
+    const headers = { 'User-Agent': 'CricZone/1.0 (https://www.criczone.space)' };
     const fetchSummary = async (title) => {
         const url = `https://en.wikipedia.org/api/rest_v1/page/summary/${encodeURIComponent(title.replace(/\s+/g, '_'))}`;
         const r = await fetch(url, { headers });
@@ -1829,10 +1895,17 @@ async function fetchPlayerWikiInfo(playerName, fallbackName = '') {
             }
         }
 
+        const wikidata = await fetchWikidataDetails(summary?.wikibase_item, headers);
+
         const result = {
             imageUrl: summary?.thumbnail?.source || null,
             bio: summary?.extract_html || (summary?.extract ? `<p>${summary.extract}</p>` : null),
-            fullName: summary?.title ? summary.title.replace(/\s*\(cricketer\)$/i, '') : null
+            fullName: summary?.title ? summary.title.replace(/\s*\(cricketer\)$/i, '') : null,
+            DoBFormat: wikidata.DoBFormat || null,
+            birthPlace: wikidata.birthPlace || null,
+            country: wikidata.country || null,
+            bowlingStyle: wikidata.bowlingStyle || null,
+            description: summary?.description || null
         };
         wikiPlayerCache.set(cacheKey, result);
         return result;
@@ -1868,7 +1941,14 @@ router.get('/players/sync', async (req, res) => {
                 if (byNameAny) cached = byNameAny;
             }
         }
-        if (cached && cached.stats && cached.bio && !String(cached.stats?.bio || '').includes('stable data fallback')) {
+        // Only serve from cache immediately if it already has DOB (Wikidata-enriched)
+        if (
+            cached &&
+            cached.stats &&
+            cached.bio &&
+            cached.stats.DoBFormat &&
+            !String(cached.stats?.bio || '').includes('stable data fallback')
+        ) {
             return res.json({ data: cached.stats || cached, source: 'local-db' });
         }
 
@@ -1881,6 +1961,11 @@ router.get('/players/sync', async (req, res) => {
                 name: wiki.fullName || historicalProfile.name,
                 faceImageId: wiki.imageUrl || (cached?.imageId && String(cached.imageId).startsWith('http') ? cached.imageId : null),
                 imageId: wiki.imageUrl || (cached?.imageId && String(cached.imageId).startsWith('http') ? cached.imageId : null),
+                DoBFormat: wiki.DoBFormat || historicalProfile.DoBFormat || cached?.stats?.DoBFormat || null,
+                birthPlace: wiki.birthPlace || historicalProfile.birthPlace || cached?.stats?.birthPlace || null,
+                intlTeam: historicalProfile.intlTeam || wiki.country || null,
+                bowl: historicalProfile.bowl || wiki.bowlingStyle || null,
+                role: historicalProfile.role || wiki.description || null,
                 bio: [wiki.bio, historicalProfile.bio].filter(Boolean).join('')
             };
 
@@ -1901,18 +1986,36 @@ router.get('/players/sync', async (req, res) => {
             return res.json({ data: enriched, source: 'historical-archive' });
         }
 
-        // 3. If not in historical archive, try Wikipedia profile for ranked/known players
+        // 3. If not in historical archive, try Wikipedia + Wikidata profile for ranked/known players
         if (cleanName) {
             const wiki = await fetchPlayerWikiInfo(cleanName);
-            if (wiki.imageUrl || wiki.bio) {
+            if (wiki.imageUrl || wiki.bio || wiki.DoBFormat) {
                 const wikiProfile = {
                     id: id.toString(),
                     name: wiki.fullName || cleanName,
                     faceImageId: wiki.imageUrl || null,
                     imageId: wiki.imageUrl || null,
+                    DoBFormat: wiki.DoBFormat || null,
+                    birthPlace: wiki.birthPlace || null,
+                    intlTeam: wiki.country || null,
+                    bowl: wiki.bowlingStyle || null,
+                    role: wiki.description || null,
                     bio: wiki.bio || 'No biography available.'
                 };
-                return res.json({ data: wikiProfile, source: 'wikipedia' });
+                await Player.findOneAndUpdate(
+                    { id: id.toString() },
+                    {
+                        id: id.toString(),
+                        name: wikiProfile.name,
+                        imageId: wikiProfile.imageId,
+                        intlTeam: wikiProfile.intlTeam,
+                        bio: wikiProfile.bio,
+                        stats: wikiProfile,
+                        lastUpdated: new Date()
+                    },
+                    { upsert: true }
+                ).catch(() => {});
+                return res.json({ data: wikiProfile, source: 'wikipedia-wikidata' });
             }
         }
 
