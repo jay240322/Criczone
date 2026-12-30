@@ -57,7 +57,6 @@ body.dark-theme .back-button:hover {
 
 @media (max-width: 768px) {
     .back-button-bar {
-        padding: 0 4px;
-        margin-bottom: 10px;
+        display: none;
     }
 }

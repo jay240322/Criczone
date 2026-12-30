@@ -51,32 +51,88 @@
     cursor: not-allowed;
 }
 
+.carousel-shell {
+    position: relative;
+    display: flex;
+    align-items: center;
+    padding: 0 12px;
+}
+
+.carousel-arrow-btn {
+    position: absolute;
+    top: 50%;
+    transform: translateY(-50%);
+    z-index: 10;
+    width: 40px;
+    height: 40px;
+    border-radius: 50%;
+    border: 1px solid #cbd5e1;
+    background: #ffffff;
+    color: #0f172a;
+    font-size: 1.5rem;
+    line-height: 1;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    cursor: pointer;
+    box-shadow: 0 4px 12px rgba(15, 23, 42, 0.12);
+    transition: border-color 0.15s ease, background-color 0.15s ease, color 0.15s ease;
+}
+
+.carousel-arrow-btn:hover {
+    border-color: #059669;
+    color: #059669;
+    background: #ecfdf5;
+}
+
+.carousel-arrow-left {
+    left: 10px;
+}
+
+.carousel-arrow-right {
+    right: 10px;
+}
+
 .livescore-wrapper {
     display: flex;
     flex-direction: row;
     flex-wrap: nowrap;
     gap: 18px;
-    padding: 12px 32px 24px;
+    width: 100%;
+    padding: 12px 44px 24px;
     overflow-x: auto;
     overflow-y: hidden;
     scroll-behavior: smooth;
     scroll-snap-type: x proximity;
     -webkit-overflow-scrolling: touch;
-    scrollbar-width: thin;
-    scrollbar-color: #cbd5e1 transparent;
+    -ms-overflow-style: none;
+    scrollbar-width: none;
+    box-sizing: border-box;
 }
 
 .livescore-wrapper::-webkit-scrollbar {
-    height: 6px;
+    display: none;
 }
 
-.livescore-wrapper::-webkit-scrollbar-track {
-    background: transparent;
+body.dark-theme .carousel-arrow-btn {
+    background: #1e293b;
+    border-color: #334155;
+    color: #f8fafc;
 }
 
-.livescore-wrapper::-webkit-scrollbar-thumb {
-    background: #cbd5e1;
-    border-radius: 6px;
+body.dark-theme .carousel-arrow-btn:hover {
+    border-color: #34d399;
+    color: #34d399;
+}
+
+@media (max-width: 768px) {
+    .livescore-wrapper {
+        padding: 10px 14px 20px;
+    }
+
+    .carousel-arrow-btn {
+        display: none;
+    }
 }
 
 /* Scorecard Design */
@@ -181,16 +237,22 @@
 }
 
 .team-shortname {
-    font-size: 0.9rem;
+    font-size: 0.86rem;
     font-weight: 600;
     color: #334155;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
 }
 
 .team-score-display {
-    font-size: 0.95rem;
+    font-size: 0.92rem;
     font-weight: 700;
-    color: #0f172a;
+    color: #334155;
     font-variant-numeric: tabular-nums;
+    text-align: right;
+    max-width: 58%;
+    line-height: 1.25;
 }
 
 .match-status-highlight {

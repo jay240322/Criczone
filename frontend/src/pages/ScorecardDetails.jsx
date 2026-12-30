@@ -416,10 +416,12 @@ export default function ScorecardDetails() {
                     <label>Toss</label>
                     <span>{tossText}</span>
                 </div>
-                <div className="info-item">
-                    <label>Umpires</label>
-                    <span>{umpires}</span>
-                </div>
+                {umpires !== "Umpires unavailable" && (
+                    <div className="info-item">
+                        <label>Umpires</label>
+                        <span>{umpires}</span>
+                    </div>
+                )}
                 <div className="info-item">
                     <label>Match Format</label>
                     <span>{matchInfo.matchFormat || 'N/A'}</span>

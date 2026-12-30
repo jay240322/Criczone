@@ -147,7 +147,7 @@
 
 .player-cell-link:hover .player-name {
     color: #059669;
-    text-decoration: underline;
+    text-decoration: none;
 }
 
 .player-img {

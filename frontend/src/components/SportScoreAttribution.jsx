@@ -19,7 +19,7 @@ export default function SportScoreAttribution({ className = '' }) {
                 rel="noopener noreferrer"
                 target="_blank"
                 title="Sports data by SportScore"
-                style={{ color: 'inherit', fontWeight: 600, textDecoration: 'underline' }}
+                style={{ color: 'inherit', fontWeight: 600, textDecoration: 'none' }}
             >
                 Powered by SportScore
             </a>

@@ -9,6 +9,12 @@ button, input, select, textarea {
   font-family: inherit;
 }
 
+a,
+a:hover,
+a:focus {
+  text-decoration: none;
+}
+
 code {
   font-family: source-code-pro, Menlo, Monaco, Consolas, 'Courier New',
     monospace;

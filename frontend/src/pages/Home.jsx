@@ -1,27 +1,43 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import './Css/home.css';
 import { getHybridMatches, getAllLocalMatches, getHybridNews } from '../api/cricapi';
 import { getNewsImage } from '../utils/images';
 import { isMajorMatch, getTeamFlagUrl, getTeamInitials } from '../utils/teamFlags';
 import Loader from '../components/Loader';
-// import { getHybridNews } from '../api/cricapi';
 export default function Home() {
     const [matches, setMatches] = useState([]);
     const [news, setNews] = useState([]);
+    const [newsLoading, setNewsLoading] = useState(true);
     const [loading, setLoading] = useState(true);
     const [matchError, setMatchError] = useState(null);
+    const carouselRef = useRef(null);
     const navigate = useNavigate();
+
+    const scrollCarousel = (direction) => {
+        if (!carouselRef.current) return;
+        const amount = direction === 'left' ? -340 : 340;
+        carouselRef.current.scrollBy({ left: amount, behavior: 'smooth' });
+    };
 
     const loadHomeData = async (isBackground = false, isMountedRef = { current: true }) => {
         try {
             if (!isBackground) setMatchError(null);
-            const [matchResp, resultsResp, localResp] = await Promise.all([
+            const [matchResp, resultsResp, localResp, newsResp] = await Promise.all([
                 getHybridMatches('all'),
                 getHybridMatches('results').catch(() => ({ data: [] })),
-                getAllLocalMatches('historical').catch(() => [])
+                getAllLocalMatches('historical').catch(() => []),
+                (!isBackground || news.length === 0) ? getHybridNews().catch(() => null) : Promise.resolve(null)
             ]);
             if (!isMountedRef.current) return;
+            if (newsResp?.data?.storyList) {
+                const stories = newsResp.data.storyList
+                    .map(item => item.story)
+                    .filter(story => story)
+                    .slice(0, 4);
+                setNews(stories);
+            }
+            if (!isBackground) setNewsLoading(false);
             let matchList = [];
 
             if (matchResp.source === 'external' && matchResp.data && matchResp.data.typeMatches) {
@@ -123,18 +139,12 @@ export default function Home() {
             } else {
                 setMatchError(null);
             }
-
-            if (!isBackground || news.length === 0) {
-                const newsResp = await getHybridNews();
-                const stories = (newsResp.data.storyList || [])
-                    .map(item => item.story)
-                    .filter(story => story)
-                    .slice(0, 4);
-                if (isMountedRef.current) setNews(stories);
-            }
         } catch (err) {
             console.error("Failed to fetch data", err);
-            if (isMountedRef.current && !isBackground) setMatchError('Failed to load live scores.');
+            if (isMountedRef.current && !isBackground) {
+                setMatchError('Failed to load live scores.');
+                setNewsLoading(false);
+            }
         } finally {
             if (isMountedRef.current) {
                 setLoading(false);
@@ -167,7 +177,16 @@ export default function Home() {
                 <h2>Live &amp; Recent Scores</h2>
             </div>
 
-            <div className="livescore-wrapper">
+            <div className="carousel-shell">
+                <button
+                    type="button"
+                    className="carousel-arrow-btn carousel-arrow-left"
+                    onClick={() => scrollCarousel('left')}
+                    aria-label="Scroll matches left"
+                >
+                    &#8249;
+                </button>
+                <div className="livescore-wrapper" ref={carouselRef}>
                 {displayMatches.length > 0 ? (
                     displayMatches.map((match) => {
                         // Handle different data structures (Live API vs Historical/Search DB)
@@ -199,7 +218,20 @@ export default function Home() {
                         const t2Flag = getTeamFlagUrl(mInfo.team2, mInfo.team2?.name || t2Name);
 
                         return (
-                            <div key={id} className="scorecard vertical-card">
+                            <div
+                                key={id}
+                                className="scorecard vertical-card"
+                                onClick={() => navigate(`/scorecard/${id}`)}
+                                role="button"
+                                tabIndex={0}
+                                onKeyDown={(e) => {
+                                    if (e.key === 'Enter' || e.key === ' ') {
+                                        e.preventDefault();
+                                        navigate(`/scorecard/${id}`);
+                                    }
+                                }}
+                                style={{ cursor: 'pointer' }}
+                            >
                                 <div className="card-header">
                                     <span className="match-desc">
                                         {isLiveMatch && (
@@ -277,13 +309,24 @@ export default function Home() {
                 ) : (
                     <div className="scorecard">{matchError || 'No live matches currently.'}</div>
                 )}
+                </div>
+                <button
+                    type="button"
+                    className="carousel-arrow-btn carousel-arrow-right"
+                    onClick={() => scrollCarousel('right')}
+                    aria-label="Scroll matches right"
+                >
+                    &#8250;
+                </button>
             </div>
 
             <div className="heading">
                 <h2>Hot topics</h2>
             </div>
             <div className="news-wrapper">
-                {news.length > 0 ? (
+                {newsLoading ? (
+                    <div className="empty-card">Loading latest news...</div>
+                ) : news.length > 0 ? (
                     news.map((story) => (
                         <div key={story.id} className="news-card vertical-news" onClick={() => navigate(`/news/${story.id}`)} style={{ cursor: 'pointer' }}>
                             <img
