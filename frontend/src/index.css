@@ -27,10 +27,22 @@ code {
     monospace;
 }
 
-/* Polished Dark Theme */
-body.dark-theme {
-  background-color: #0b1120 !important;
-  color: #f8fafc !important;
+/* Pure Neutral Dark Theme */
+body.dark-theme,
+body.dark-theme #root,
+body.dark-theme .dashboard-container,
+body.dark-theme .teams-page-wrapper,
+body.dark-theme .news-page-container,
+body.dark-theme .rankings-page-wrapper,
+body.dark-theme .videos-page,
+body.dark-theme .schedule-page-wrapper,
+body.dark-theme .livescore-container,
+body.dark-theme .scorecard-details-container,
+body.dark-theme .landing-shell,
+body.dark-theme .auth-container {
+  background-color: #0a0a0a !important;
+  background: #0a0a0a !important;
+  color: #f5f5f5 !important;
 }
 
 body.dark-theme .heading h2,
@@ -40,36 +52,58 @@ body.dark-theme .rankings-header h1,
 body.dark-theme .videos-header h1,
 body.dark-theme .team-name-large,
 body.dark-theme .batter-name,
-body.dark-theme .section-title {
-  color: #f8fafc !important;
+body.dark-theme .section-title,
+body.dark-theme h1,
+body.dark-theme h2,
+body.dark-theme h3 {
+  color: #f5f5f5 !important;
 }
 
 body.dark-theme .match-header,
 body.dark-theme .info-grid,
 body.dark-theme .scorecard-table-container,
+body.dark-theme .scorecard,
 body.dark-theme .scorecard.vertical-card,
 body.dark-theme .news-card,
 body.dark-theme .news-card-mini,
+body.dark-theme .news-detailed-content,
 body.dark-theme .team-card,
 body.dark-theme .player-hero-card,
 body.dark-theme .player-info-card,
 body.dark-theme .dashboard-content,
 body.dark-theme .auth-card,
-body.dark-theme .match-card {
-  background: #111827 !important;
-  background-color: #111827 !important;
-  border-color: #1f2937 !important;
-  color: #f8fafc !important;
+body.dark-theme .match-card,
+body.dark-theme .video-card,
+body.dark-theme .rankings-table-container,
+body.dark-theme .schedule-group,
+body.dark-theme .hero-board,
+body.dark-theme .access-column,
+body.dark-theme .logout-modal-card,
+body.dark-theme .guest-expiry-card,
+body.dark-theme .empty-card {
+  background: #141414 !important;
+  background-color: #141414 !important;
+  border-color: #2a2a2a !important;
+  color: #f5f5f5 !important;
 }
 
 body.dark-theme .card-footer-bar,
 body.dark-theme .inning-header,
 body.dark-theme .scorecard-table th,
-body.dark-theme .info-item {
-  background: #1e293b !important;
-  background-color: #1e293b !important;
-  border-color: #334155 !important;
-  color: #e2e8f0 !important;
+body.dark-theme .rankings-table th,
+body.dark-theme .info-item,
+body.dark-theme .setting-item,
+body.dark-theme .filter-group,
+body.dark-theme .hero-board-header,
+body.dark-theme .format-badge,
+body.dark-theme .series-title,
+body.dark-theme .vs-badge,
+body.dark-theme .no-favs,
+body.dark-theme .fav-card {
+  background: #1f1f1f !important;
+  background-color: #1f1f1f !important;
+  border-color: #2f2f2f !important;
+  color: #e5e5e5 !important;
 }
 
 body.dark-theme .team-shortname,
@@ -79,53 +113,82 @@ body.dark-theme .news-headline,
 body.dark-theme .news-card-headline,
 body.dark-theme .series-name,
 body.dark-theme .match-title,
-body.dark-theme .info-item span {
-  color: #f1f5f9 !important;
+body.dark-theme .info-item span,
+body.dark-theme .country-cell,
+body.dark-theme .player-name,
+body.dark-theme .footer-link-btn {
+  color: #f5f5f5 !important;
 }
 
 body.dark-theme .news-intro,
 body.dark-theme .news-card-intro,
+body.dark-theme .news-time,
+body.dark-theme .news-card-time,
 body.dark-theme .match-meta,
 body.dark-theme .info-item label,
 body.dark-theme .dismissal-info,
-body.dark-theme .sportscore-attribution {
-  color: #94a3b8 !important;
+body.dark-theme .sportscore-attribution,
+body.dark-theme .member-since,
+body.dark-theme .setting-info p {
+  color: #a3a3a3 !important;
 }
 
-body.dark-theme .format-badge,
-body.dark-theme .series-title,
-body.dark-theme .vs-badge {
-  background: #1e293b !important;
-  border-color: #334155 !important;
-  color: #e2e8f0 !important;
-}
-
-body.dark-theme .status-badge {
+body.dark-theme .status-badge,
+body.dark-theme .rating-cell {
   background: rgba(16, 185, 129, 0.14) !important;
   border-color: rgba(16, 185, 129, 0.35) !important;
   color: #34d399 !important;
 }
 
-body.dark-theme .scorecard-table td {
-  border-color: #1f2937 !important;
-  color: #e2e8f0 !important;
+body.dark-theme .scorecard-table td,
+body.dark-theme .rankings-table tr.table-row,
+body.dark-theme .highlight-row,
+body.dark-theme .faq-item,
+body.dark-theme .landing-topbar,
+body.dark-theme .landing-footer,
+body.dark-theme .footer-attribution,
+body.dark-theme footer {
+  border-color: #262626 !important;
 }
 
-body.dark-theme .scorecard-table tr:hover td {
-  background: rgba(255, 255, 255, 0.03) !important;
+body.dark-theme .scorecard-table td {
+  color: #e5e5e5 !important;
+}
+
+body.dark-theme .scorecard-table tr:hover td,
+body.dark-theme .rankings-table tr.table-row:hover,
+body.dark-theme .hero-match-link:hover {
+  background: rgba(255, 255, 255, 0.04) !important;
 }
 
 body.dark-theme input,
 body.dark-theme select,
 body.dark-theme textarea {
-  background: #0f172a !important;
-  border-color: #334155 !important;
-  color: #f8fafc !important;
+  background: #141414 !important;
+  border-color: #333333 !important;
+  color: #f5f5f5 !important;
 }
 
 body.dark-theme input::placeholder,
 body.dark-theme textarea::placeholder {
-  color: #64748b !important;
+  color: #737373 !important;
+}
+
+body.dark-theme .filter-btn.active {
+  background: #059669 !important;
+  color: #ffffff !important;
+}
+
+body.dark-theme .back-button {
+  background: #141414 !important;
+  border-color: #333333 !important;
+  color: #f5f5f5 !important;
+}
+
+body.dark-theme .carousel-arrow-btn {
+  background: #141414 !important;
+  border-color: #333333 !important;
+  color: #f5f5f5 !important;
 }
 
 /* Mobile Responsiveness Reset */

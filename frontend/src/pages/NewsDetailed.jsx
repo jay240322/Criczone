@@ -117,19 +117,6 @@ export default function NewsDetailed() {
                         <p>No detailed content available for this story.</p>
                     ) : null}
                 </div>
-
-                {newsData.storyUrl && (
-                    <div className="news-source-link-wrap">
-                        <a
-                            href={newsData.storyUrl}
-                            target="_blank"
-                            rel="noopener noreferrer"
-                            className="news-source-link"
-                        >
-                            Read full coverage on {newsData.context || 'The Guardian'}
-                        </a>
-                    </div>
-                )}
             </article>
         </div>
     );

@@ -30,7 +30,7 @@
 }
 
 .navbar-logo-img {
-    height: 44px;
+    height: 58px;
     width: auto;
     display: block;
     object-fit: contain;
@@ -252,7 +252,7 @@
     }
 
     .navbar-logo-img {
-        height: 38px;
+        height: 46px;
     }
 
     .navbar-signin-link {
@@ -347,12 +347,12 @@
     background: transparent;
 }
 
-/* Dark Theme */
+/* Dark Theme (Pure Neutral Dark) */
 body.dark-theme .navbar,
 body.dark-theme .navbar.scrolled {
-    background-color: #0f172a;
-    border-bottom-color: #1e293b;
-    color: #f8fafc;
+    background-color: #0a0a0a;
+    border-bottom-color: #262626;
+    color: #f5f5f5;
 }
 
 body.dark-theme .navbar-logo-img {
@@ -363,18 +363,18 @@ body.dark-theme .navbar-logo-img {
 
 body.dark-theme .navbar-links li a,
 body.dark-theme .navbar-dropdown-trigger {
-    color: #94a3b8;
+    color: #a3a3a3;
 }
 
 body.dark-theme .navbar-links li a:hover,
 body.dark-theme .navbar-links li a.is-active,
 body.dark-theme .navbar-dropdown-trigger:hover {
-    color: #f8fafc;
+    color: #f5f5f5;
 }
 
 body.dark-theme .navbar-signin-link {
-    background-color: #f8fafc;
-    color: #0f172a;
+    background-color: #f5f5f5;
+    color: #0a0a0a;
 }
 
 body.dark-theme .navbar-signin-link:hover {
@@ -385,21 +385,21 @@ body.dark-theme .navbar-signin-link:hover {
 body.dark-theme .navbar-dropdown-menu,
 body.dark-theme .mobile-fixed-dropdown,
 body.dark-theme .bottom-navbar {
-    background-color: #1e293b;
-    border-color: #334155;
+    background-color: #141414;
+    border-color: #2a2a2a;
 }
 
 body.dark-theme .navbar-dropdown-menu a,
 body.dark-theme .more-dropdown-item {
-    color: #f8fafc !important;
-    border-bottom-color: #334155;
+    color: #f5f5f5 !important;
+    border-bottom-color: #262626;
 }
 
 body.dark-theme .profile-icon {
-    background-color: #1e293b;
-    border-color: #475569;
+    background-color: #1a1a1a;
+    border-color: #333333;
 }
 
 body.dark-theme .profile-icon .icon {
-    color: #f8fafc;
+    color: #f5f5f5;
 }

@@ -37,6 +37,8 @@ export default function UserDashboard() {
                     'Cricket Fan';
                 setUserName(fallbackName);
                 setPhotoURL(user.photoURL || '');
+                // Render immediately with cached Firebase profile, then hydrate favorites in background
+                setAuthLoading(false);
 
                 try {
                     const [dbUser, favs] = await Promise.all([
@@ -60,8 +62,8 @@ export default function UserDashboard() {
                 setUserName('');
                 setPhotoURL('');
                 setFavorites({ players: [], videos: [], scorecards: [] });
+                setAuthLoading(false);
             }
-            setAuthLoading(false);
         });
 
         return () => unsubscribe();
